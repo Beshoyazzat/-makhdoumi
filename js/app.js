@@ -98,7 +98,7 @@ async function render() {
   if (user && !preview && !isDevUser && !DB.DEMO && def.access !== 'public' && !['apply', 'join', 'apply-status', 'apply-visit', 'devgate'].includes(name) && Ap.gate()) return go('apply');
   let service = null;
   if (user) service = Svc.currentService();
-  if (def.access === 'service' && !service) return go(Svc.myServices().length ? 'choose-service' : 'apply');
+  if (def.access === 'service' && !service) return go(Svc.myServices().length ? 'choose-service' : (Ap.gate() ? 'apply' : 'new-service'));
   if (service && def.access === 'service' && service.suspended) {
     document.documentElement.classList.remove('devmode');
     app.innerHTML = `<main class="view"><div class="empty">${icon('lock', 30)}<b>هذه الخدمة موقوفة</b><span>تم إيقاف الخدمة مؤقتاً. تواصل مع الدعم لإعادة تفعيلها.</span><button class="btn" id="susp">رجوع</button></div></main>`;
