@@ -21,9 +21,18 @@ try { db = Object.assign(fresh(), JSON.parse(store.getItem(KEY) || '{}')); } cat
 const listeners = new Set();
 
 export const get = () => db;
-export function commit() {
+/** First run in cloud mode: drop leftovers of the old device-only data so ids never mix with real accounts. */
+export function freshStart() {
+  try { if (store.getItem('aripsalin.cloud' + NS) === '1') return; store.setItem('aripsalin.cloud' + NS, '1'); } catch (e) { return; }
+  const keep = db.platform; db = fresh(); if (keep) db.platform = keep; store.removeItem('aripsalin.session' + NS);
+}
+let syncHook = null;
+export const setSyncHook = f => { syncHook = f; };
+/** quiet = a refresh from the server: store locally but do not push it back. */
+export function commit(quiet) {
   try { store.setItem(KEY, JSON.stringify(db)); } catch (e) { /* storage full or blocked: data stays in memory */ }
   listeners.forEach(f => f());
+  if (!quiet && syncHook) syncHook();
 }
 export const onChange = f => { listeners.add(f); return () => listeners.delete(f); };
 

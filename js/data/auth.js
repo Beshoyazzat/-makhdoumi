@@ -1,5 +1,6 @@
 // Accounts, login, sessions and devices.
 import * as DB from './db.js';
+import * as Cloud from './cloud.js';
 import { uid, vPhone, vEmail, vName, vPass, makePass, checkPass, clone } from '../core/util.js';
 
 export const fail = (m, extra) => Object.assign(new Error(m), { user: true }, extra);
@@ -39,6 +40,7 @@ export function validate() {
   return { user: publicUser(u), session: s };
 }
 export function logout() {
+  if (Cloud.enabled()) Cloud.signOut();
   const s = session(); if (s) { s.active = false; s.endedAt = Date.now(); s.endedReason = 'logout'; }
   DB.sessionStore.del(); DB.commit();
 }
@@ -59,6 +61,11 @@ export async function signup({ name, phone, email, password, confirm }) {
   const n = vName(name), p = vPhone(phone, true), e = vEmail(email, false), w = vPass(password);
   for (const r of [n, p, e, w]) if (!r.ok) throw fail(r.msg);
   if (password !== confirm) throw fail('كلمتا المرور غير متطابقتين');
+  if (Cloud.enabled()) {
+    await Cloud.signUp({ name: n.value, phone: p.value, password });
+    await Cloud.pull(); const cu = D().users.find(x => x.phone === p.value); if (!cu) throw fail('تعذر تحميل الحساب، سجّل الدخول');
+    startSession(cu); return publicUser(cu);
+  }
   const db = D();
   if (db.users.some(u => u.phone === p.value)) throw fail('هذا الرقم مسجل بالفعل، سجّل الدخول');
   if (e.value && db.users.some(u => u.email === e.value)) throw fail('هذا البريد مسجل بالفعل، سجّل الدخول');
@@ -71,6 +78,11 @@ export function loginIdentify(raw) {
   const s = String(raw || '').trim();
   if (!s) throw fail('اكتب رقم الهاتف أو البريد الإلكتروني');
   const db = D();
+  if (Cloud.enabled()) {
+    if (s.includes('@')) throw fail('الدخول بالبريد سيتوفر قريباً، استخدم رقم الهاتف');
+    const p = vPhone(s, true); if (!p.ok) throw fail(p.msg);
+    return { kind: 'phone', value: p.value };
+  }
   if (s.includes('@')) {
     const e = vEmail(s, true); if (!e.ok) throw fail(e.msg);
     if (!db.users.some(u => u.email === e.value)) throw fail('لا يوجد حساب بهذا البريد');
@@ -87,7 +99,13 @@ function throttle(key) {
 }
 function miss(key, a) { a.n++; if (a.n >= 5) { a.until = Date.now() + 300000; a.n = 0; } D().attempts[key] = a; DB.commit(); }
 export async function loginPassword(phone, password) {
-  const a = throttle(phone); const u = D().users.find(x => x.phone === phone);
+  const a = throttle(phone);
+  if (Cloud.enabled()) {
+    try { await Cloud.signIn(phone, password || ''); } catch (er) { if (er.user && /غير صحيحة/.test(er.message)) miss(phone, a); throw er; }
+    await Cloud.pull(); const cu = D().users.find(x => x.phone === phone); if (!cu) throw fail('تعذر تحميل الحساب، حاول مرة أخرى');
+    D().attempts[phone] = { n: 0, until: 0 }; startSession(cu); return publicUser(cu);
+  }
+  const u = D().users.find(x => x.phone === phone);
   if (!u || !(await checkPass(u.pass, password || ''))) { miss(phone, a); throw fail('كلمة المرور غير صحيحة'); }
   D().attempts[phone] = { n: 0, until: 0 }; startSession(u); return publicUser(u);
 }
@@ -119,7 +137,14 @@ export async function updateProfile({ name, email, photo }) {
   DB.commit(); return publicUser(u);
 }
 export async function changePassword(oldp, newp, confirm) {
-  const u = me(); if (!(await checkPass(u.pass, oldp || ''))) throw fail('كلمة المرور الحالية غير صحيحة');
+  const u = me();
+  if (Cloud.enabled()) {
+    const w = vPass(newp); if (!w.ok) throw fail(w.msg);
+    if (newp !== confirm) throw fail('كلمتا المرور غير متطابقتين');
+    try { await Cloud.signIn(u.phone, oldp || ''); } catch (er) { throw fail('كلمة المرور الحالية غير صحيحة'); }
+    await Cloud.changePassword(newp); return;
+  }
+  if (!(await checkPass(u.pass, oldp || ''))) throw fail('كلمة المرور الحالية غير صحيحة');
   const w = vPass(newp); if (!w.ok) throw fail(w.msg);
   if (newp !== confirm) throw fail('كلمتا المرور غير متطابقتين');
   u.pass = await makePass(w.value); DB.commit();
@@ -130,3 +155,14 @@ export function sendFeedback({ kind, text }) {
   const u = me(); D().feedback.push({ id: uid(), userId: u.id, kind: kind === 'bug' ? 'bug' : 'idea', text: t.slice(0, 1000), at: Date.now() }); DB.commit();
 }
 export const feedbackCount = () => { const u = me(); return D().feedback.filter(f => f.userId === u.id).length; };
+
+/** Cloud mode, at start: make the local session agree with the server's. */
+export async function restore() {
+  if (!Cloud.enabled()) return;
+  const au = await Cloud.sessionUser();
+  if (!au) { if (session()) { const s = session(); s.active = false; DB.sessionStore.del(); DB.commit(true); } return; }
+  await Cloud.pull();
+  const u = D().users.find(x => x.id === au.id); if (!u) return;
+  const s = session(); if (!s || !s.active || s.userId !== u.id) startSession(u);
+  Cloud.startPolling();
+}

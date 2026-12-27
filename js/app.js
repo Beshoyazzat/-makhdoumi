@@ -2,6 +2,7 @@
 import { $, esc, initial } from './core/util.js';
 import { icon } from './core/icons.js';
 import { applyPrefs, toast, infoSheet, sheet, closeSheet, skeleton, isDark } from './core/ui.js';
+import * as Cloud from './data/cloud.js';
 import * as Auth from './data/auth.js';
 import * as Svc from './data/services.js';
 import { localPref } from './data/db.js';
@@ -187,7 +188,8 @@ async function onboard() {
 }
 
 /* ---- boot ---- */
-(function boot() {
+(async function boot() {
+  try { await Cloud.init(); await Auth.restore(); Cloud.onPulled(() => { if (!document.querySelector('input:focus,textarea:focus')) render(); }); } catch { /* offline: local cache only */ }
   window.__navCount = 1;
   const v = Auth.validate();
   if (v.user) applyPrefs(v.user.prefs);
