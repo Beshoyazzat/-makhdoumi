@@ -41,12 +41,18 @@ export async function signIn(phone, password) {
   if (r.error) throw Object.assign(new Error(/network|fetch/i.test(r.error.message) ? 'تعذر الاتصال بالخادم' : 'رقم الهاتف أو كلمة المرور غير صحيحة'), { user: true });
   return r.data.user;
 }
-export async function signOut() { try { await sb.auth.signOut(); } catch (e) { /* ignore */ } snap = null; }
+export async function signOut() { try { await sb.rpc('dev_lock'); } catch (e) { /* not a developer */ } devOpenFlag = false; try { await sb.auth.signOut(); } catch (e) { /* ignore */ } snap = null; }
 export async function changePassword(newp) {
   const r = await sb.auth.updateUser({ password: newp }); if (r.error) throw Object.assign(new Error('تعذر تغيير كلمة المرور، حاول مرة أخرى'), { user: true });
 }
 export async function sessionUser() { if (!sb) return null; const r = await sb.auth.getSession(); return r.data && r.data.session ? r.data.session.user : null; }
-export async function isDeveloper() { try { const r = await sb.rpc('is_dev'); return r.data === true; } catch (e) { return false; } }
+let devOpenFlag = false;
+export const devOpen = () => devOpenFlag;
+export async function isDeveloper() { try { const r = await sb.rpc('is_dev'); devOpenFlag = r.data === true; return devOpenFlag; } catch (e) { return false; } }
+/** none = not a developer account, setup = first run, locked = needs the 3 secrets, open = unlocked for this login. */
+export async function devState() { try { const r = await sb.rpc('dev_state'); return r.error ? 'none' : r.data; } catch (e) { return 'none'; } }
+export async function devSetup(a, b, c) { const r = await sb.rpc('dev_setup', { a, b, c }); return !r.error && r.data === true; }
+export async function devUnlock(a, b, c) { const r = await sb.rpc('dev_unlock', { a, b, c }); return !r.error && r.data === true; }
 
 /* ---------- pull: server -> local cache ---------- */
 const toApp = (r, prof) => ({ id: r.id, userId: r.user_id, userName: prof ? prof.name : '', userPhone: prof ? prof.phone : '', church: r.church, address: r.address, fathers: r.fathers, services: r.services, stage: r.stage, notes: r.notes, status: r.status, note: r.note, noVisit: r.no_visit, seenApproved: r.seen_approved, createdAt: Date.parse(r.created_at) });

@@ -90,11 +90,12 @@ async function render() {
   const preview = DEV && DB.DEMO, isDevUser = DEV && !preview && user && user.phone === DEV_PHONE;
   document.querySelectorAll('.devback').forEach(x => x.remove());
   document.documentElement.classList.toggle('devmode', !!(def && def.bare));
+  if (DEV && Cloud.enabled() && !preview && !DB.DEMO && user && name !== 'devgate' && !Cloud.devOpen() && !['splash', 'login', ''].includes(name)) return go('devgate');
   if (isDevUser && !preview && !(name || '').startsWith('dev') && !['splash', 'login', ''].includes(name)) return go('dev');
   if (!def) { if (!name) return go(user ? 'home' : 'login'); return go(user ? 'home' : 'login'); }
   if (def.access !== 'public' && !user) { if (v.reason) toast(v.reason, 'warn'); return go('login'); }
   if (def.access === 'public' && user && def.redirectIfAuth) return go('home');
-  if (user && !preview && !isDevUser && !DB.DEMO && def.access !== 'public' && !['apply', 'join', 'apply-status', 'apply-visit'].includes(name) && Ap.gate()) return go('apply');
+  if (user && !preview && !isDevUser && !DB.DEMO && def.access !== 'public' && !['apply', 'join', 'apply-status', 'apply-visit', 'devgate'].includes(name) && Ap.gate()) return go('apply');
   let service = null;
   if (user) service = Svc.currentService();
   if (def.access === 'service' && !service) return go(Svc.myServices().length ? 'choose-service' : 'apply');
