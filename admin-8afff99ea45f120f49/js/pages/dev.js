@@ -1,0 +1,478 @@
+// Standalone developer system (developer build only): own shell, header, bottom nav and pages.
+import { $, $$, esc, fmtDate, fmtTime, resizeImage } from '../core/util.js';
+import { icon } from '../core/icons.js';
+import { field, toast, confirmSheet, sheet, closeSheet } from '../core/ui.js';
+import { KINDS, socialIcon } from '../core/social.js';
+import * as Ap from '../data/apply.js';
+import { CARDS } from '../core/cards.js';
+import { showAd } from '../core/adview.js';
+import { planCards } from '../core/paywall.js';
+import * as Auth from '../data/auth.js';
+import * as Cloud from '../data/cloud.js';
+import * as X from '../data/devadm.js';
+import * as Pl from '../data/platform.js';
+import { TEMPLATES, defaultPieces, previewTheme } from '../core/themes.js';
+import { DEV_PHONE } from '../config.js';
+
+const REQ = '<i class="req" aria-hidden="true">*</i>';
+const NAV = [['dev', 'chart', 'الإحصائيات'], ['dev-clients', 'users', 'العملاء'], ['dev-subs', 'gem', 'الاشتراكات'], ['dev-ads', 'image', 'الإعلانات'], ['dev-maint', 'gear', 'الصيانة'], ['dev-inbox', 'msg', 'الرسائل'], ['dev-apps', 'inbox', 'الطلبات'], ['dev-visits', 'clock', 'الزيارات'], ['dev-themes', 'palette', 'الثيمات'], ['dev-site', 'link', 'الموقع'], ['dev-update', 'download', 'التحديثات'], ['dev-settings', 'sliders', 'الإعدادات']];
+const TABS = [['dev-plans', 'الباقات'], ['dev-locks', 'الأقفال والصيانة'], ['dev-ai', 'رفيقي'], ['dev-ads', 'الإعلانات'], ['dev-contact', 'التواصل']];
+const GB = 1024 ** 3;
+let sel = null, clientTab = 'services', inboxTab = 'out', q = '';
+const day = t => t ? fmtDate(new Date(t).toISOString().slice(0, 10)) : '—';
+const ago = t => { if (!t) return 'لم يدخل بعد'; const m = Math.round((Date.now() - t) / 6e4); return m < 2 ? 'الآن' : m < 60 ? `منذ ${m} دقيقة` : m < 1440 ? `منذ ${Math.round(m / 60)} ساعة` : `منذ ${Math.round(m / 1440)} يوم`; };
+const stat = (n, t, ic, tone = '') => `<div class="dv-stat ${tone}"><span>${icon(ic, 16)}</span><b>${n}</b><small>${t}</small></div>`;
+
+export function register(reg, go) {
+  const page = (name, def) => reg(name, {
+    access: 'auth', bare: true, ...def,
+    mount(v, ctx) {
+      if (ctx.user.phone !== DEV_PHONE) { go('home'); return; }
+      const o = X.overview(), ms = X.maintState();
+      const mbanner = (ms.over || ms.soon) ? `<button class="dv-alert" data-g="dev-maint">${icon('clock', 18)}<span>${ms.over ? 'انتهت مدة الصيانة المتوقعة. مدّدها أو أنهِها' : 'ستنتهي الصيانة خلال ' + Pl.fmtLeft(ms.left)}</span>${icon('left', 14)}</button>` : '';
+      v.innerHTML = `<header class="dv-hdr">${def.sub ? `<button class="dv-b" data-back aria-label="رجوع">${icon('arrowr', 18)}</button>` : `<span class="dv-logo">${icon('shield', 20)}</span>`}
+        <div class="dv-t"><b>${esc(def.title)}</b><small>نظام المطور</small></div>
+        <button class="dv-pvl" data-g="dev-preview">${icon('eye', 11)} معاينة المستخدم</button></header>
+        ${mbanner}<div class="dv-body" id="pane"></div>
+        <nav class="dv-nav" aria-label="تنقل المطور">${NAV.map(([k, ic, t]) => `<button class="${def.nav === k ? 'on' : ''}" data-n="${k}">${icon(ic, 21)}<span>${t}</span>${k === 'dev-inbox' && o.unread ? `<i class="dv-dot">${o.unread}</i>` : ''}</button>`).join('')}</nav>`;
+      $$('[data-n]', v).forEach(b => b.onclick = () => go(b.dataset.n));
+      $$('[data-g]', v).forEach(b => b.onclick = () => go(b.dataset.g));
+      const bk = $('[data-back]', v); if (bk) bk.onclick = () => go(def.backTo);
+      const on = $('.dv-nav .on', v); if (on) on.scrollIntoView({ inline: 'center', block: 'nearest' });
+      def.draw($('#pane', v), ctx);
+    }
+  });
+
+  /* ================= secret gate (server checked) ================= */
+  reg('devgate', { access: 'auth', bare: true, title: 'دخول المطور', mount(v) {
+    const Cl = Cloud; const done = () => Cl.pull().then(() => go('dev'));
+    const form = (state) => {
+      const setup = state === 'setup';
+      v.innerHTML = `<div class="dv-gate"><span class="dv-logo big">${icon('shield', 28)}</span><h1>${setup ? 'إعداد دخول المطور' : 'دخول المطور'}</h1>
+        <p class="dv-hint">${setup ? 'أول مرة: اكتب القيم الثلاث بنفسك الآن. لن تُعرض مرة أخرى ولا تُرسل لأي أحد، ولا يقدر أحد استرجاعها. إن نسيتها يُعاد الإعداد من قاعدة البيانات فقط.' : 'اكتب القيم الثلاث التي أعددتها. بعد 5 محاولات خاطئة يُقفل الدخول 15 دقيقة.'}</p>
+        <form class="dv-card" novalidate>
+          <div class="fld"><label for="g1">الرقم السري</label><div class="inp"><input id="g1" name="a" type="password" autocomplete="off" dir="ltr"></div></div>
+          <div class="fld"><label for="g2">الاسم السري</label><div class="inp"><input id="g2" name="b" type="password" autocomplete="off"></div></div>
+          <div class="fld"><label for="g3">كلمة الموافقة${setup ? ' (10 أحرف على الأقل)' : ''}</label><div class="inp"><input id="g3" name="c" type="password" autocomplete="off" dir="ltr"></div></div>
+          <p class="dv-hint" id="gerr" style="color:var(--red)"></p>
+          <button class="dv-btn block" type="submit">${setup ? 'حفظ والدخول' : 'دخول'}</button></form>
+        <button class="dv-btn ghost block" data-out>تسجيل الخروج</button></div>`;
+      $('[data-out]', v).onclick = () => { Auth.logout(); go('login'); };
+      $('form', v).onsubmit = async e => {
+        e.preventDefault(); const f = e.target.elements, err = $('#gerr', v); err.textContent = '';
+        if (setup && (f.a.value.trim().length < 6 || f.b.value.trim().length < 6 || f.c.value.trim().length < 10)) { err.textContent = 'الرقم والاسم 6 أحرف على الأقل، وكلمة الموافقة 10 أحرف على الأقل'; return; }
+        const ok = setup ? await Cl.devSetup(f.a.value, f.b.value, f.c.value) : await Cl.devUnlock(f.a.value, f.b.value, f.c.value);
+        if (!ok) { err.textContent = setup ? 'تعذر الحفظ' : 'البيانات غير صحيحة أو الدخول مقفل مؤقتاً'; return; }
+        await Cl.isDeveloper(); await done();
+      };
+    };
+    (async () => {
+      v.innerHTML = '<p class="dv-hint" style="text-align:center;margin-top:40vh">جاري التحقق…</p>';
+      const st = await Cl.devState();
+      if (st === 'open') { await Cl.isDeveloper(); return done(); }
+      if (st === 'none') { v.innerHTML = `<div class="dv-gate"><span class="dv-logo big">${icon('lock', 28)}</span><h1>غير مصرح</h1><p class="dv-hint">هذا الحساب ليس حساب مطور.</p><button class="dv-btn ghost block" data-out>تسجيل الخروج</button></div>`; $('[data-out]', v).onclick = () => { Auth.logout(); go('login'); }; return; }
+      form(st);
+    })();
+  } });
+  const sw = (on, attr) => `<label class="dv-sw"><input type="checkbox" ${attr} ${on ? 'checked' : ''}><i></i></label>`;
+
+  /* ================= dashboard ================= */
+  page('dev', { title: 'الإحصائيات', nav: 'dev', draw(p) {
+    const o = X.overview();
+    const grp = (t, items) => `<div class="dv-big-g"><h3>${t}</h3><div class="dv-stats col">${items.join('')}</div></div>`;
+    p.innerHTML = `<div class="dv-card dv-big">
+      ${grp('المستخدمون', [stat(o.users, 'إجمالي', 'users'), stat(o.newUsers, 'جدد هذا الأسبوع', 'userplus'), stat(o.banned, 'موقوفون', 'lock', o.banned ? 'bad' : '')])}
+      ${grp('الخدمات', [stat(o.services, 'خدمة', 'church'), stat(o.members, 'مخدوم', 'cap'), stat(o.suspended, 'موقوفة', 'lock', o.suspended ? 'bad' : '')])}
+      ${grp('الاشتراكات', [stat(o.subs, 'اشتراك فعّال', 'gem', 'good'), stat(o.plans, 'باقة', 'gem'), stat(o.expiring, 'ينتهي قريباً', 'clock', o.expiring ? 'warn' : '')])}
+      ${grp('تقديم الكنائس', [stat(o.apps, 'طلب', 'church'), stat(o.newApps, 'قيد المراجعة', 'inbox', o.newApps ? 'warn' : ''), stat(o.upcoming, 'زيارة قادمة', 'clock')])}
+      ${grp('الاستخدام', [stat(o.ads, 'إعلان', 'image'), stat(o.unread, 'رسالة جديدة', 'msg', o.unread ? 'warn' : ''), stat(o.aiUsed, 'رسالة لرفيقي', 'bot')])}</div>`;
+  } });
+
+  /* ================= clients ================= */
+  page('dev-clients', { title: 'العملاء', nav: 'dev-clients', draw(p) {
+    p.innerHTML = `<div class="dv-seg"><button data-t="services">الخدمات</button><button data-t="users">المستخدمون</button></div>
+      <div class="dv-search">${icon('search', 16)}<input id="sq" placeholder="بحث بالاسم أو الرقم" value="${esc(q)}" aria-label="بحث"></div><div id="lst"></div>`;
+    const list = () => {
+      $$('[data-t]', p).forEach(b => b.classList.toggle('on', b.dataset.t === clientTab));
+      const k = q.trim().toLowerCase(), box = $('#lst', p);
+      if (clientTab === 'services') {
+        const sv = X.listServices().filter(s => !k || (s.name + s.church + s.owner + s.ownerPhone).toLowerCase().includes(k));
+        box.innerHTML = sv.length ? `<div class="dv-group">${sv.map(s => `<button class="dv-row" data-s="${s.id}"><span class="dv-ic">${icon('church', 19)}</span><span class="t">${esc(s.name)}<small>${esc(s.church)} • ${s.members} مخدوم • ${s.team} خادم</small></span>${s.suspended ? '<em class="dv-pill red">موقوفة</em>' : s.subs.length ? '<em class="dv-pill">مشترك</em>' : ''}${icon('left', 16)}</button>`).join('')}</div>` : '<p class="dv-empty">لا توجد خدمات.</p>';
+        $$('[data-s]', box).forEach(b => b.onclick = () => { sel = b.dataset.s; go('dev-service'); });
+      } else {
+        const us = X.listUsers().filter(u => !k || (u.name + u.phone + u.email).toLowerCase().includes(k));
+        box.innerHTML = us.length ? `<div class="dv-group">${us.map(u => `<button class="dv-row" data-u="${u.id}"><span class="dv-ic">${esc(u.name.charAt(0))}</span><span class="t">${esc(u.name)}<small dir="ltr" style="text-align:start">${esc(u.phone)}</small></span>${u.banned ? '<em class="dv-pill red">موقوف</em>' : `<small>${u.services} خدمة</small>`}${icon('left', 16)}</button>`).join('')}</div>` : '<p class="dv-empty">لا يوجد مستخدمون.</p>';
+        $$('[data-u]', box).forEach(b => b.onclick = () => { sel = b.dataset.u; go('dev-user'); });
+      }
+    };
+    $$('[data-t]', p).forEach(b => b.onclick = () => { clientTab = b.dataset.t; list(); });
+    $('#sq', p).oninput = e => { q = e.target.value; list(); };
+    list();
+  } });
+
+  page('dev-service', { title: 'بيانات الخدمة', sub: true, backTo: 'dev-clients', nav: 'dev-clients', draw(p) {
+    const s = X.listServices().find(x => x.id === sel); if (!s) return go('dev-clients');
+    const plans = Pl.listPlans();
+    p.innerHTML = `<div class="dv-card"><div class="dv-head"><span class="dv-ic big">${icon('church', 24)}</span><div><h2>${esc(s.name)}</h2><small>${esc(s.church)}</small></div>${s.suspended ? '<em class="dv-pill red">موقوفة</em>' : '<em class="dv-pill">نشطة</em>'}</div>
+        <div class="dv-stats">${stat(s.members, 'مخدوم', 'cap')}${stat(s.team, 'خادم', 'users')}${stat(s.classes, 'فصل', 'book')}</div>
+        <dl class="dv-kv"><dt>المرحلة</dt><dd>${esc(s.stage)}</dd><dt>أيام الخدمة</dt><dd>${esc(s.days.join('، ') || '—')}</dd><dt>سجلات الحضور</dt><dd>${s.attendance}</dd><dt>تاريخ الإنشاء</dt><dd>${day(s.createdAt)}</dd></dl></div>
+      <div class="dv-card"><h2>المسؤول</h2><button class="dv-row flat" data-ow><span class="dv-ic">${esc(s.owner.charAt(0))}</span><span class="t">${esc(s.owner)}<small dir="ltr" style="text-align:start">${esc(s.ownerPhone)}</small></span>${icon('left', 16)}</button></div>
+      <div class="dv-card"><h2>الاشتراكات</h2>${s.subs.length ? s.subs.map(x => `<div class="dv-line"><span>${esc(x.name)}<small>ينتهي ${day(x.until)}</small></span><button class="dv-btn red sm" data-rv="${x.id}">إلغاء</button></div>`).join('') : '<p class="dv-empty">لا اشتراك فعّال.</p>'}
+        ${plans.length ? `<form id="gf" novalidate class="dv-form"><div class="inp"><select name="p" aria-label="الباقة">${plans.map(q2 => `<option value="${q2.id}">${esc(q2.name)} (${q2.days} يوم)</option>`).join('')}</select></div><button class="dv-btn block" type="submit">تفعيل اشتراك</button></form>` : '<p class="dv-hint">أنشئ باقة أولاً.</p>'}</div>
+      <div class="dv-card"><h2>إجراءات</h2><button class="dv-btn ${s.suspended ? '' : 'ghost'} block" data-sus>${icon('lock', 16)} ${s.suspended ? 'إعادة تفعيل الخدمة' : 'إيقاف الخدمة'}</button><button class="dv-btn red block" data-del>${icon('trash', 16)} حذف الخدمة نهائياً</button></div>`;
+    $('[data-ow]', p).onclick = () => { sel = s.ownerId; go('dev-user'); };
+    $$('[data-rv]', p).forEach(b => b.onclick = () => { X.revoke(b.dataset.rv); toast('تم إلغاء الاشتراك', 'ok'); go('dev-service'); });
+    const f = $('#gf', p); if (f) f.onsubmit = e => { e.preventDefault(); try { X.grant(s.id, e.target.elements.p.value); toast('تم تفعيل الاشتراك', 'ok'); go('dev-service'); } catch (er) { toast(er.message, 'bad'); } };
+    $('[data-sus]', p).onclick = async () => {
+      if (!await confirmSheet({ title: s.suspended ? 'إعادة تفعيل الخدمة' : 'إيقاف الخدمة', text: s.suspended ? `ستعود خدمة «${s.name}» للعمل لكل أعضائها.` : `سيُمنع كل أعضاء «${s.name}» من استخدامها حتى تعيد تفعيلها. بياناتها تبقى محفوظة.`, ok: s.suspended ? 'تفعيل' : 'إيقاف', danger: !s.suspended })) return;
+      X.setSuspend(s.id, !s.suspended); toast(s.suspended ? 'تمت إعادة التفعيل' : 'تم إيقاف الخدمة', 'ok'); go('dev-service');
+    };
+    $('[data-del]', p).onclick = async () => {
+      if (!await confirmSheet({ title: 'حذف الخدمة نهائياً', text: `ستُحذف «${s.name}» بكل مخدوميها وحضورها وسجلاتها ولا يمكن استرجاعها. هل أنت متأكد؟`, ok: 'نعم، احذف', danger: true })) return;
+      if (!await confirmSheet({ title: 'تأكيد أخير', text: `سيُحذف ${s.members} مخدوم و${s.attendance} سجل حضور. لا رجعة بعد هذا.`, ok: 'حذف نهائي', danger: true })) return;
+      X.deleteServiceHard(s.id); toast('تم حذف الخدمة', 'ok'); go('dev-clients');
+    };
+  } });
+
+  page('dev-user', { title: 'بيانات المستخدم', sub: true, backTo: 'dev-clients', nav: 'dev-clients', draw(p) {
+    const u = X.userDetail(sel); if (!u) return go('dev-clients');
+    p.innerHTML = `<div class="dv-card"><div class="dv-head"><span class="dv-ic big">${esc(u.name.charAt(0))}</span><div><h2>${esc(u.name)}</h2><small dir="ltr">${esc(u.phone)}</small></div>${u.banned ? '<em class="dv-pill red">موقوف</em>' : '<em class="dv-pill">نشط</em>'}</div>
+        <dl class="dv-kv"><dt>البريد</dt><dd dir="ltr" style="text-align:start">${esc(u.email || '—')}</dd><dt>تاريخ التسجيل</dt><dd>${day(u.createdAt)}</dd><dt>آخر ظهور</dt><dd>${ago(u.lastSeen)}</dd><dt>أجهزة نشطة</dt><dd>${u.devices}</dd><dt>رسائل رفيقي</dt><dd>${u.aiUsed}</dd>${u.banned ? `<dt>سبب الإيقاف</dt><dd>${esc(u.banned.reason || '—')}</dd>` : ''}</dl></div>
+      <div class="dv-card"><h2>الخدمات</h2>${u.memberships.length ? u.memberships.map(m => `<button class="dv-row flat" data-sv="${m.serviceId}"><span class="dv-ic">${icon('church', 18)}</span><span class="t">${esc(m.name)}<small>${esc(m.church)} • ${{ owner: 'مسؤول', supervisor: 'أمين', assistant: 'أمين مساعد', servant: 'خادم' }[m.role] || m.role}</small></span>${icon('left', 16)}</button>`).join('') : '<p class="dv-empty">غير منضم لأي خدمة.</p>'}</div>
+      <div class="dv-card"><h2>إرسال رسالة له</h2><form id="mf" class="dv-form" novalidate><div class="inp"><textarea name="t" style="min-height:64px" placeholder="اكتب رسالتك، ستصله في الرئيسية"></textarea></div><button class="dv-btn block" type="submit">إرسال</button></form>${u.thread ? '<button class="dv-btn ghost block" data-th>فتح المحادثة</button>' : ''}</div>
+      <div class="dv-card"><h2>إجراءات</h2><button class="dv-btn ${u.banned ? '' : 'red'} block" data-ban>${icon('lock', 16)} ${u.banned ? 'رفع الحظر' : 'حظر الحساب'}</button></div>`;
+    $$('[data-sv]', p).forEach(b => b.onclick = () => { sel = b.dataset.sv; go('dev-service'); });
+    const th = $('[data-th]', p); if (th) th.onclick = () => { sel = u.thread; go('dev-thread'); };
+    $('#mf', p).onsubmit = e => { e.preventDefault(); try { X.sendToUser(u.id, e.target.elements.t.value); toast('تم الإرسال', 'ok'); go('dev-user'); } catch (er) { toast(er.message, 'bad'); } };
+    $('[data-ban]', p).onclick = async () => {
+      if (u.phone === DEV_PHONE) return toast('لا يمكن حظر حساب المطور', 'warn');
+      if (!await confirmSheet({ title: u.banned ? 'رفع الحظر' : 'حظر الحساب', text: u.banned ? `سيستطيع ${u.name} تسجيل الدخول من جديد.` : `سيُنهى دخول ${u.name} فوراً ولن يستطيع الدخول حتى ترفع الحظر.`, ok: u.banned ? 'رفع الحظر' : 'حظر', danger: !u.banned })) return;
+      X.setBan(u.id, !u.banned); toast(u.banned ? 'تم رفع الحظر' : 'تم حظر الحساب', 'ok'); go('dev-user');
+    };
+  } });
+
+  /* ================= plans ================= */
+  page('dev-plans', { title: 'الباقات', sub: true, backTo: 'dev-subs', nav: 'dev-subs', draw(p) {
+    const list = Pl.listPlans();
+    p.innerHTML = `<div class="dv-bar"><span>${list.length} باقة كما تظهر للمستخدمين</span><button class="dv-btn sm" data-new>${icon('plus', 15)} باقة جديدة</button></div>
+      ${list.length ? list.map(q2 => `<div class="dv-plan">${planCards([q2])}<div class="dv-planbar"><button class="dv-btn ghost sm" data-p="${q2.id}">${icon('edit', 14)} تعديل</button></div></div>`).join('') : '<p class="dv-empty">لا توجد باقات. أنشئ باقة وحدد الكروت التي تفتحها.</p>'}`;
+    $('[data-new]', p).onclick = () => { sel = null; go('dev-plan'); };
+    $$('[data-p]', p).forEach(b => b.onclick = () => { sel = b.dataset.p; go('dev-plan'); });
+    $$('.plan-btn', p).forEach(a => a.removeAttribute('href'));
+  } });
+  page('dev-plan', { title: 'باقة', sub: true, backTo: 'dev-plans', nav: 'dev-subs', draw(p) {
+    const q2 = sel ? Pl.listPlans().find(x => x.id === sel) : null; const cs = new Set(q2 ? q2.cards : []); let all = !!(q2 && q2.all); const pr = (q2 && q2.promo) || { on: false };
+    p.innerHTML = `<form class="form dv-form" novalidate>
+      ${field({ label: 'اسم الباقة' + REQ, name: 'name', value: q2 ? q2.name : '' })}
+      <div class="dv-two">${field({ label: 'السعر', name: 'price', value: q2 ? q2.price : '', ph: '80 جنيه' })}${field({ label: 'السعر قبل الخصم', name: 'oldPrice', value: q2 ? q2.oldPrice : '', ph: '100 جنيه' })}</div>
+      ${field({ label: 'شارة الخصم (اختياري)', name: 'badge', value: q2 ? q2.badge : '', ph: 'خصم 20%' })}
+      ${field({ label: 'المدة بالأيام' + REQ, name: 'days', value: q2 ? q2.days : 30, ltr: true, mode: 'numeric' })}${field({ label: 'وصف قصير', name: 'desc', value: q2 ? q2.desc : '' })}
+      <div class="fld"><label>الكروت التي تفتحها الباقة</label><div class="chips"><button type="button" class="chipb ${all ? 'on' : ''}" data-all>كل الميزات</button>${CARDS.filter(c => c.key !== 'settings').map(c => `<button type="button" class="chipb ${cs.has(c.key) ? 'on' : ''}" data-c="${c.key}">${c.title}</button>`).join('')}</div></div>
+      <div class="dv-card"><label class="dv-row"><span class="t">إعلان هذه الباقة للمستخدمين<small>تظهر لهم كنافذة في المنتصف: «اشترك الآن» أو «ذكّرني لاحقاً»</small></span>${sw(pr.on, 'name="pon"')}</label>
+        <div id="pbox" ${pr.on ? '' : 'hidden'}>${field({ label: 'عنوان النافذة', name: 'ptitle', value: pr.title || '', ph: 'عرض خاص' })}${field({ label: 'نص قصير', name: 'ptext', value: pr.text || '' })}<div class="dv-two">${field({ label: 'أقصى مرات الظهور لكل مستخدم', name: 'pmax', value: pr.max || 0, ltr: true, mode: 'numeric', hint: '0 = حتى يشترك' })}${field({ label: 'يُذكَّر بعد (ساعة)', name: 'pevery', value: pr.every || 24, ltr: true, mode: 'numeric', hint: 'بعد «ذكّرني لاحقاً»' })}</div></div></div>
+      <button class="dv-btn block" type="submit">حفظ الباقة</button>${q2 ? '<button type="button" class="dv-btn red block" data-del>حذف الباقة</button>' : ''}</form>`;
+    $('[name=pon]', p).onchange = e => { $('#pbox', p).hidden = !e.target.checked; };
+    $('[data-all]', p).onclick = e => { all = !all; e.currentTarget.classList.toggle('on', all); };
+    $$('[data-c]', p).forEach(b => b.onclick = () => { const k = b.dataset.c; cs.has(k) ? cs.delete(k) : cs.add(k); b.classList.toggle('on'); });
+    $('form', p).onsubmit = e => { e.preventDefault(); const el = e.target.elements; try { X.savePlan({ id: q2 && q2.id, name: el.name.value, price: el.price.value, oldPrice: el.oldPrice.value, badge: el.badge.value, days: el.days.value, desc: el.desc.value, cards: [...cs], all, promo: { on: el.pon.checked, title: el.ptitle.value, text: el.ptext.value, max: el.pmax.value, every: el.pevery.value } }); toast('تم الحفظ', 'ok'); go('dev-plans'); } catch (er) { toast(er.message, 'bad'); } };
+    const d = $('[data-del]', p); if (d) d.onclick = async () => { if (!await confirmSheet({ title: 'حذف الباقة', text: 'ستُحذف الباقة نهائياً.', ok: 'حذف', danger: true })) return; try { X.deletePlan(q2.id); go('dev-plans'); } catch (er) { toast(er.message, 'bad'); } };
+  } });
+
+  /* ================= locks / maintenance ================= */
+  page('dev-locks', { title: 'الكروت', sub: true, backTo: 'dev-subs', nav: 'dev-subs', draw(p) {
+    const P = Pl.plat(); const mode = k => P.maint.includes(k) ? 'maint' : P.locks.includes(k) ? 'sub' : 'open', hid = k => (P.hiddenCards || []).includes(k);
+    p.innerHTML = `<div class="dv-card"><h2>التحكم في الكروت</h2><p class="dv-hint"><b>الإظهار:</b> الكارت المخفي يختفي من كل المستخدمين.<br><b>اشتراك:</b> لا يفتحه إلا مشترك في باقة تشمله.<br><b>صيانة:</b> مغلق للجميع وعليه سلاسل وقفل.</p></div>
+      <div class="dv-tiles">${CARDS.filter(c => c.key !== 'settings').map(c => `<div class="dv-tile ${hid(c.key) ? 'off' : ''}" data-t="${c.key}"><div class="top"><span class="dv-ic">${icon(c.icon, 19)}</span><b>${c.title}</b>${sw(!hid(c.key), `data-h="${c.key}"`)}</div><div class="dv-seg3" data-k="${c.key}">${[['open', 'مفتوح'], ['sub', 'اشتراك'], ['maint', 'صيانة']].map(([m, t]) => `<button data-m="${m}" class="${mode(c.key) === m ? 'on ' + m : ''}">${t}</button>`).join('')}</div></div>`).join('')}</div>`;
+    $$('[data-h]', p).forEach(i => i.onchange = () => { X.setCardHidden(i.dataset.h, !i.checked); $('[data-t="' + i.dataset.h + '"]', p).classList.toggle('off', !i.checked); toast(i.checked ? 'الكارت ظاهر للمستخدمين' : 'تم إخفاء الكارت', 'ok'); });
+    $$('.dv-seg3', p).forEach(g => $$('button', g).forEach(b => b.onclick = () => { X.setCardMode(g.dataset.k, b.dataset.m); $$('button', g).forEach(x => x.className = x === b ? 'on ' + b.dataset.m : ''); toast({ open: 'تم الفتح', sub: 'يحتاج اشتراكاً الآن', maint: 'وُضع في الصيانة' }[b.dataset.m], 'ok'); }));
+  } });
+
+  /* ================= ads ================= */
+  page('dev-ads', { title: 'الإعلانات', nav: 'dev-ads', draw(p) {
+    const list = X.listAds();
+    p.innerHTML = `<div class="dv-bar"><span>يظهر إعلان واحد فعّال عند فتح التطبيق</span><button class="dv-btn sm" data-new>${icon('plus', 15)} إعلان</button></div>
+      ${list.length ? `<div class="dv-group">${list.map(a => `<div class="dv-row"><span class="dv-ic">${icon('image', 19)}</span><span class="t">${esc(a.title || 'بدون عنوان')}<small>${{ image: 'صورة', video: 'فيديو', audio: 'صوت' }[a.kind]} • ${a.duration} ثانية • ${a.skippable ? 'يُتخطى' : 'بدون تخطي'} • ${a.maxViews ? a.maxViews + ' مرات لكل مستخدم' : 'كل فتح'}</small></span>${sw(a.active, `data-on="${a.id}"`)}<button class="dv-b" data-pv="${a.id}" aria-label="معاينة">${icon('eye', 16)}</button><button class="dv-b" data-ed="${a.id}" aria-label="تعديل">${icon('edit', 16)}</button></div>`).join('')}</div>` : '<p class="dv-empty">لا توجد إعلانات. أضف صورة أو فيديو أو صوتاً ليظهر بملء الشاشة.</p>'}`;
+    $('[data-new]', p).onclick = () => { sel = null; go('dev-ad'); };
+    $$('[data-on]', p).forEach(i => i.onchange = () => { X.toggleAd(i.dataset.on); go('dev-ads'); });
+    $$('[data-pv]', p).forEach(b => b.onclick = () => showAd(list.find(x => x.id === b.dataset.pv)));
+    $$('[data-ed]', p).forEach(b => b.onclick = () => { sel = b.dataset.ed; go('dev-ad'); });
+  } });
+  page('dev-ad', { title: 'إعلان', sub: true, backTo: 'dev-ads', nav: 'dev-ads', draw(p) {
+    const a = sel ? X.listAds().find(x => x.id === sel) : null; let src = '', file = null, kind = a ? a.kind : 'image';
+    p.innerHTML = `<form class="form dv-form" novalidate>
+      ${field({ label: 'عنوان الإعلان (يظهر فوق الصورة وليس عليها)', name: 'title', value: a ? a.title : '' })}${field({ label: 'نص قصير (يظهر تحتها)', name: 'text', value: a ? a.text : '' })}
+      <div class="fld"><label>ضع الإعلان هنا${REQ}</label>
+        <div class="dv-pick"><button type="button" data-pk="image">${icon('image', 22)}<b>صورة</b><small>عادية بأي مقاس</small></button><button type="button" data-pk="video">${icon('camera', 22)}<b>فيديو</b><small>طويل أو عريض بلا قص</small></button><button type="button" data-pk="audio">${icon('bell', 22)}<b>صوت</b><small>MP3 أو غيره</small></button></div>
+        <input id="af" type="file" hidden><div class="dv-prev" id="pv">${a ? 'الملف الحالي محفوظ. اختر نوعاً لاستبداله.' : 'لم تختر ملفاً بعد. حتى 1 جيجا.'}</div></div>
+      <div class="dv-two">${field({ label: 'مدة الإعلان (ثانية)', name: 'duration', value: a ? (a.duration || '') : 8, ltr: true, mode: 'numeric', hint: 'للفيديو والصوت: اتركه فارغاً ليأخذ مدة الملف' })}${field({ label: 'مرات الظهور لكل مستخدم', name: 'maxViews', value: a ? a.maxViews : 0, ltr: true, mode: 'numeric', hint: '0 = كل مرة يفتح فيها' })}</div>
+      <label class="dv-row"><span class="t">يمكن تخطيه</span>${sw(!a || a.skippable, 'name="skippable"')}</label>
+      ${field({ label: 'يظهر زر التخطي عند الثانية', name: 'skipAfter', value: a ? a.skipAfter : 5, ltr: true, mode: 'numeric', hint: '0 = يظهر من البداية. لا يظهر شيء قبلها' })}
+      <label class="dv-row"><span class="t">تفعيل الإعلان الآن</span>${sw(!a || a.active, 'name="active"')}</label>
+      <button class="dv-btn block" type="submit">حفظ الإعلان</button>${a ? '<button type="button" class="dv-btn red block" data-del>حذف الإعلان</button>' : ''}</form>`;
+    const ACC = { image: 'image/*', video: 'video/*', audio: 'audio/*' };
+    $$('[data-pk]', p).forEach(b => b.onclick = () => { const f = $('#af', p); f.accept = ACC[b.dataset.pk]; f.value = ''; f.click(); });
+    $('#af', p).onchange = async e => { const f = e.target.files[0]; if (!f) return; try {
+      if (f.size > GB) { e.target.value = ''; return toast('الملف أكبر من 1 جيجا', 'bad'); }
+      const pv = $('#pv', p), u = URL.createObjectURL(f);
+      if (f.type.startsWith('image/')) { src = await resizeImage(f, 1600, false, .88); file = null; kind = 'image'; pv.innerHTML = `<img src="${src}" alt="">`; }
+      else { file = f; src = ''; kind = f.type.startsWith('video/') ? 'video' : 'audio'; pv.innerHTML = kind === 'video' ? `<video src="${u}" controls playsinline></video>` : `<audio src="${u}" controls></audio>`; }
+      pv.insertAdjacentHTML('beforeend', `<small>${({ image: 'صورة', video: 'فيديو', audio: 'صوت' })[kind]} • ${(f.size / 1048576).toFixed(1)} ميجا</small>`); } catch { toast('تعذر قراءة الملف', 'bad'); } };
+    $('form', p).onsubmit = async e => { e.preventDefault(); const el = e.target.elements, btn = $('button[type=submit]', p); btn.disabled = true; try { await X.saveAd({ id: a && a.id, title: el.title.value, text: el.text.value, kind, src, file, duration: el.duration.value, maxViews: el.maxViews.value, skippable: el.skippable.checked, skipAfter: el.skipAfter.value, active: el.active.checked }); toast('تم الحفظ', 'ok'); go('dev-ads'); } catch (er) { toast(er.message, 'bad'); btn.disabled = false; } };
+    const d = $('[data-del]', p); if (d) d.onclick = async () => { if (!await confirmSheet({ title: 'حذف الإعلان', text: 'سيُحذف الإعلان وملفه نهائياً.', ok: 'حذف', danger: true })) return; X.deleteAd(a.id); go('dev-ads'); };
+  } });
+
+  /* ================= site: entrance, contact us, about ================= */
+  page('dev-site', { title: 'الموقع', nav: 'dev-site', draw(p) {
+    const c = Pl.getContacts(), sp = Pl.getSplash(), ab = Pl.getAbout();
+    const b = (g, ic, t, s2) => `<button class="dv-act" data-g="${g}"><span class="dv-ic">${icon(ic, 20)}</span><b>${t}</b><small>${s2}</small></button>`;
+    p.innerHTML = `<div class="dv-grid">${b('dev-splash', 'sparkle', 'الدخلة', { cine: 'سينمائية', simple: 'بسيطة', none: 'بدون' }[sp.style] + (sp.logo ? ' • بلوجو' : ' • بدون لوجو'))}${b('dev-contact', 'phone', 'تواصل معنا', `${c.phones.length + (c.whatsapp ? 1 : 0)} رقم • ${c.socials.length} رابط`)}${b('dev-about', 'info', 'عن التطبيق', ab.text ? 'مكتوب' : 'الافتراضي')}</div>`;
+    $$('[data-g]', p).forEach(x => x.onclick = () => go(x.dataset.g));
+  } });
+
+  page('dev-splash', { title: 'الدخلة', sub: true, backTo: 'dev-site', nav: 'dev-site', draw(p) {
+    const sp = Pl.getSplash(); let style = sp.style, logo = sp.logo;
+    const paint = () => {
+      p.innerHTML = `<form class="form dv-form" novalidate>
+        <div class="dv-card"><h2>شكل الدخلة</h2><p class="dv-hint">تظهر أول ما يفتح المستخدم الموقع.</p><div class="dv-pick">${[['cine', 'سينمائية', 'أشعة ونجوم'], ['simple', 'بسيطة', 'لوجو واسم'], ['none', 'بدون', 'تدخل مباشرة']].map(([k, t, d]) => `<button type="button" data-st="${k}" class="${style === k ? 'on' : ''}"><b>${t}</b><small>${d}</small></button>`).join('')}</div></div>
+        <div class="dv-card"><h2>اللوجو</h2><div class="dv-prev" id="lp">${logo ? `<img src="${logo}" alt="" style="max-height:120px">` : 'بدون لوجو، تظهر أيقونة التطبيق'}</div><input id="lf" type="file" accept="image/*" hidden>
+          <div class="dv-two"><button type="button" class="dv-btn ghost" data-up>${icon('image', 15)} ${logo ? 'تغيير اللوجو' : 'إضافة لوجو'}</button><button type="button" class="dv-btn red" data-rm ${logo ? '' : 'disabled'}>${icon('trash', 15)} إزالة اللوجو</button></div></div>
+        <div class="dv-card">${field({ label: 'العبارة تحت الاسم', name: 'tag', value: sp.tagline })}${field({ label: 'الآية أسفل الشاشة (للسينمائية)', name: 'verse', value: sp.verse })}</div>
+        <button type="button" class="dv-btn ghost block" data-pv>${icon('eye', 16)} معاينة</button><button class="dv-btn block" type="submit">حفظ</button></form>`;
+      $$('[data-st]', p).forEach(b => b.onclick = () => { style = b.dataset.st; $$('[data-st]', p).forEach(x => x.classList.toggle('on', x === b)); });
+      $('[data-up]', p).onclick = () => $('#lf', p).click();
+      $('#lf', p).onchange = async e => { const f = e.target.files[0]; if (!f) return; try { logo = await resizeImage(f, 512, false, .9); const keep = { tag: $('[name=tag]', p).value, verse: $('[name=verse]', p).value }; sp.tagline = keep.tag; sp.verse = keep.verse; paint(); } catch { toast('تعذر قراءة الصورة', 'bad'); } };
+      $('[data-rm]', p).onclick = () => { sp.tagline = $('[name=tag]', p).value; sp.verse = $('[name=verse]', p).value; logo = ''; paint(); };
+      $('[data-pv]', p).onclick = () => { const el = p.querySelector('form').elements; X.saveSplash({ style, logo, tagline: el.tag.value, verse: el.verse.value }); try { sessionStorage.removeItem('cine'); } catch { /* ignore */ } toast('جاري المعاينة', 'ok'); location.hash = 'splash'; };
+      $('form', p).onsubmit = e => { e.preventDefault(); const el = e.target.elements; try { X.saveSplash({ style, logo, tagline: el.tag.value, verse: el.verse.value }); toast('تم الحفظ', 'ok'); } catch (er) { toast(er.message, 'bad'); } };
+    };
+    paint();
+  } });
+
+  page('dev-about', { title: 'عن التطبيق', sub: true, backTo: 'dev-site', nav: 'dev-site', draw(p) {
+    const ab = Pl.getAbout();
+    p.innerHTML = `<form class="form dv-form" novalidate><div class="dv-card"><p class="dv-hint">ما تكتبه هنا يظهر للمستخدم في «حسابي ← عن التطبيق». اتركه فارغاً لاستخدام النص الافتراضي.</p>${field({ label: 'العنوان', name: 'title', value: ab.title, ph: 'مخدومي' })}<div class="fld"><label for="at">النص</label><div class="inp"><textarea id="at" name="text" style="min-height:160px">${esc(ab.text)}</textarea></div></div></div><button class="dv-btn block" type="submit">حفظ</button></form>`;
+    $('form', p).onsubmit = e => { e.preventDefault(); const el = e.target.elements; X.saveAbout({ title: el.title.value, text: el.text.value }); toast('تم الحفظ وسيظهر للمستخدمين', 'ok'); };
+  } });
+
+  page('dev-contact', { title: 'تواصل معنا', sub: true, backTo: 'dev-site', nav: 'dev-site', draw(p) {
+    const c = Pl.getContacts(); const rows = c.phones.slice(), soc = c.socials.slice();
+    const draw = () => {
+      p.innerHTML = `<form class="form dv-form" id="cf" novalidate><div class="dv-card"><h2>رقم الاشتراك (واتساب)</h2><p class="dv-hint">الرقم الذي يحوّل عليه الناس ليفعّل لهم الاشتراك.</p>${field({ label: 'رقم واتساب', name: 'wa', value: c.whatsapp, ltr: true, mode: 'tel', ph: '01xxxxxxxxx' })}</div>
+        <div class="dv-card"><h2>أرقام التواصل</h2><div class="col">${rows.map((r, i) => `<div class="row"><div class="inp grow"><input data-l="${i}" value="${esc(r.label)}" placeholder="الاسم (مثال: الدعم)"></div><div class="inp grow"><input data-n="${i}" dir="ltr" value="${esc(r.number)}" placeholder="رقم"></div><button type="button" class="dv-b" data-x="${i}" aria-label="حذف">${icon('x', 16)}</button></div>`).join('')}</div><button type="button" class="dv-btn ghost block" data-add>${icon('plus', 15)} رقم جديد</button></div>
+        <div class="dv-card"><h2>الروابط (تظهر للمستخدم كلوجوهات)</h2><p class="dv-hint">اضغط على لوجو المنصة لإضافة رابطها.</p><div class="dv-logos">${Object.entries(KINDS).map(([k, t]) => `<button type="button" class="dv-lg" data-sadd="${k}" aria-label="${t}"><span class="dv-soc">${socialIcon(k)}</span><small>${t}</small></button>`).join('')}</div><div class="col">${soc.map((r, i) => `<div class="row"><span class="dv-soc" title="${KINDS[r.kind] || ''}">${socialIcon(r.kind)}</span><div class="inp grow"><input data-u="${i}" dir="ltr" value="${esc(r.url)}" placeholder="https://..."></div><button type="button" class="dv-b" data-sx="${i}" aria-label="حذف">${icon('x', 16)}</button></div>`).join('')}</div></div>
+        <button class="dv-btn block" type="submit">حفظ</button></form>`;
+      const sync = () => { c.whatsapp = $('#cf [name=wa]', p).value; $$('[data-l]', p).forEach(i => rows[+i.dataset.l].label = i.value); $$('[data-n]', p).forEach(i => rows[+i.dataset.n].number = i.value); $$('[data-u]', p).forEach(i => soc[+i.dataset.u].url = i.value); };
+      $('[data-add]', p).onclick = () => { sync(); rows.push({ label: '', number: '' }); draw(); };
+      $$('[data-sadd]', p).forEach(b => b.onclick = () => { sync(); soc.push({ kind: b.dataset.sadd, url: '' }); draw(); });
+      $$('[data-x]', p).forEach(b => b.onclick = () => { sync(); rows.splice(+b.dataset.x, 1); draw(); });
+      $$('[data-sx]', p).forEach(b => b.onclick = () => { sync(); soc.splice(+b.dataset.sx, 1); draw(); });
+      $('#cf', p).onsubmit = e => { e.preventDefault(); sync(); try { X.saveContacts({ whatsapp: c.whatsapp, phones: rows, socials: soc }); toast('تم الحفظ وسيظهر للمستخدمين', 'ok'); } catch (er) { toast(er.message, 'bad'); } };
+    };
+    draw();
+  } });
+
+  /* ================= messages: a composer only, with a log behind one button ================= */
+  page('dev-inbox', { title: 'الرسائل', nav: 'dev-inbox', draw(p) {
+    const users = X.listUsers(), unread = X.overview().unread;
+    p.innerHTML = `<div class="dv-card"><h2>رسالة جديدة</h2><p class="dv-hint">تصل باسم «مخدومي» كرسالة من الموقع، والمستخدم يقرأها فقط.</p><form id="mf" class="dv-form" novalidate>
+        <div class="fld"><label for="to">إلى</label><div class="inp"><select id="to" name="to"><option value="all">كل المستخدمين</option>${users.map(u => `<option value="${u.id}">${esc(u.name)} — ${esc(u.phone)}</option>`).join('')}</select></div></div>
+        <div class="fld"><label for="tx">الرسالة</label><div class="inp"><textarea id="tx" name="t" style="min-height:130px" placeholder="اكتب الرسالة هنا"></textarea></div></div>
+        <button class="dv-btn block" type="submit">${icon('msg', 16)} إرسال</button></form></div>
+      <button class="dv-act wide" data-log><span class="dv-ic">${icon('clock', 20)}</span><b>السجل</b><small>الرسائل المُرسَلة${unread ? ' والواردة (' + unread + ' جديد)' : ' والواردة'}</small></button>`;
+    $('#mf', p).onsubmit = e => { e.preventDefault(); const el = e.target.elements; try { if (el.to.value === 'all') X.broadcast(el.t.value); else X.sendToUser(el.to.value, el.t.value); toast('وصلت الرسالة', 'ok'); go('dev-inbox'); } catch (er) { toast(er.message, 'bad'); } };
+    $('[data-log]', p).onclick = () => go('dev-log');
+  } });
+  page('dev-log', { title: 'سجل الرسائل', sub: true, backTo: 'dev-inbox', nav: 'dev-inbox', draw(p) {
+    const th = X.listThreads(), bc = X.listBroadcasts(); const unread = th.reduce((a, t) => a + t.unreadDev, 0);
+    p.innerHTML = `<div class="dv-seg"><button data-t="out">المُرسَلة</button><button data-t="in">الواردة ${unread ? `<em class="dv-pill orange">${unread}</em>` : ''}</button></div><div id="bx"></div>`;
+    const draw = () => {
+      $$('[data-t]', p).forEach(b => b.classList.toggle('on', b.dataset.t === inboxTab));
+      const bx = $('#bx', p);
+      if (inboxTab !== 'in') {
+        const sent = []; th.forEach(t => t.messages.filter(m => m.from === 'dev').forEach(m => sent.push({ to: t.userName, text: m.text, at: m.at })));
+        bc.forEach(b => sent.push({ to: 'كل المستخدمين', text: b.text, at: b.at, id: b.id })); sent.sort((a, b2) => b2.at - a.at);
+        bx.innerHTML = sent.length ? `<div class="dv-group">${sent.map((m, i) => `<button class="dv-row" data-m="${i}"><span class="dv-ic">${icon('msg', 17)}</span><span class="t">${esc(m.to)}<small>${esc(m.text.slice(0, 50))} • ${fmtTime(m.at)}</small></span>${icon('left', 16)}</button>`).join('')}</div>` : '<p class="dv-empty">لم ترسل شيئاً بعد.</p>';
+        $$('[data-m]', bx).forEach(b => b.onclick = () => { const m = sent[+b.dataset.m]; const sh = sheet(`<div class="col" style="gap:10px"><h3 style="margin:0">إلى: ${esc(m.to)}</h3><small style="color:var(--muted)">${fmtTime(m.at)}</small><p style="margin:0;line-height:1.9;white-space:pre-wrap">${esc(m.text)}</p>${m.id ? '<button class="btn danger block" data-d>حذف الرسالة</button>' : ''}<button class="btn glass block" data-ok>إغلاق</button></div>`); sh.el.querySelector('[data-ok]').onclick = () => closeSheet(); const d = sh.el.querySelector('[data-d]'); if (d) d.onclick = () => { X.deleteBroadcast(m.id); closeSheet(); go('dev-log'); }; });
+      } else {
+        bx.innerHTML = th.length ? `<div class="dv-group">${th.map(t => `<button class="dv-row" data-th="${t.id}"><span class="dv-ic">${esc(t.userName.charAt(0))}</span><span class="t">${esc(t.userName)}<small>${esc(((t.messages.at(-1) || {}).text || '').slice(0, 44))} • ${fmtTime((t.messages.at(-1) || {}).at)}</small></span>${t.unreadDev ? `<em class="dv-pill orange">${t.unreadDev} جديد</em>` : ''}${icon('left', 16)}</button>`).join('')}</div>` : '<p class="dv-empty">لا توجد رسائل واردة بعد.</p>';
+        $$('[data-th]', bx).forEach(b => b.onclick = () => { sel = b.dataset.th; go('dev-thread'); });
+      }
+    };
+    $$('[data-t]', p).forEach(b => b.onclick = () => { inboxTab = b.dataset.t; draw(); });
+    draw();
+  } });
+  page('dev-thread', { title: 'محادثة', sub: true, backTo: 'dev-log', nav: 'dev-inbox', draw(p) {
+    X.readThread(sel); const t = X.listThreads().find(x => x.id === sel); if (!t) return go('dev-inbox');
+    p.innerHTML = `<div class="dv-card"><h2>${esc(t.userName)}</h2><p class="dv-hint" dir="ltr" style="text-align:start">${esc(t.phone || '')}${t.serviceName ? ' • ' + esc(t.serviceName) : ''}</p></div>
+      <div class="dv-thread">${t.messages.map(m => `<div class="dv-msg ${m.from === 'dev' ? 'me' : ''}"><div>${esc(m.text)}</div><small>${fmtTime(m.at)}</small></div>`).join('')}</div>
+      <form class="dv-form" novalidate><div class="inp"><textarea name="t" style="min-height:64px" placeholder="ردك"></textarea></div><button class="dv-btn block" type="submit">إرسال الرد</button></form>`;
+    $('form', p).onsubmit = e => { e.preventDefault(); try { X.reply(sel, e.target.elements.t.value); go('dev-thread'); } catch (er) { toast(er.message, 'bad'); } };
+  } });
+
+  /* ================= church applications ================= */
+  page('dev-apps', { title: 'طلبات التقديم', nav: 'dev-apps', draw(p) {
+    const list = X.listApps();
+    p.innerHTML = list.length ? `<div class="dv-group">${list.map(a => `<button class="dv-row" data-a="${a.id}"><span class="dv-ic">${icon('church', 19)}</span><span class="t">${esc(a.church)}<small>${esc(a.userName)} • ${a.booking ? fmtDate(a.booking.date) + ' ' + Ap.fmtTime12(a.booking.time) + (Ap.statusOf(a) === 'approved' ? ' • ' + Ap.countdown(a.booking.date) : '') : 'بدون زيارة'}</small></span><em class="dv-pill ${Ap.statusOf(a) === 'rejected' ? 'red' : Ap.statusOf(a) === 'new' ? 'orange' : ''}">${Ap.STATUS[Ap.statusOf(a)]}</em>${icon('left', 16)}</button>`).join('')}</div>` : '<p class="dv-empty">لا توجد طلبات تقديم بعد.</p>';
+    $$('[data-a]', p).forEach(b => b.onclick = () => { sel = b.dataset.a; go('dev-app'); });
+  } });
+  page('dev-app', { title: 'طلب تقديم', sub: true, backTo: 'dev-apps', nav: 'dev-apps', draw(p) {
+    const a = X.listApps().find(x => x.id === sel); if (!a) return go('dev-apps');
+    p.innerHTML = `<div class="dv-card"><div class="dv-head"><span class="dv-ic big">${icon('church', 24)}</span><div><h2>${esc(a.church)}</h2><small>${esc(a.userName)} • <span dir="ltr">${esc(a.userPhone)}</span></small></div><em class="dv-pill">${Ap.STATUS[Ap.statusOf(a)]}</em></div>
+        <dl class="dv-kv"><dt>العنوان</dt><dd>${esc(a.address)}</dd><dt>المرحلة</dt><dd>${esc(a.stage)}</dd><dt>الآباء</dt><dd>${a.fathers.map(f => esc(f.name) + ' <span dir="ltr">' + esc(f.phone) + '</span>').join('<br>')}</dd><dt>الخدمات</dt><dd>${a.services.map(esc).join('، ')}</dd>${a.notes ? `<dt>ملاحظات</dt><dd>${esc(a.notes)}</dd>` : ''}<dt>قُدّم في</dt><dd>${day(a.createdAt)}</dd></dl></div>
+      <div class="dv-card"><h2>الزيارة</h2>${a.booking ? `<div class="dv-line"><span>${fmtDate(a.booking.date)} • ${Ap.fmtTime12(a.booking.time)}${Ap.statusOf(a) === 'approved' ? ' • <b>' + Ap.countdown(a.booking.date) + '</b>' : ''}<small dir="ltr" style="text-align:start">${esc(a.booking.phone)}</small></span><button class="dv-btn red sm" data-cb="${a.booking.id}">إلغاء</button></div>` : '<p class="dv-empty">لم يحجز زيارة بعد.</p>'}</div>
+      <div class="dv-card"><h2>القرار</h2><div class="inp"><textarea id="nt" style="min-height:60px" placeholder="ملاحظة تظهر للمتقدّم (اختياري)">${esc(a.note || '')}</textarea></div>
+        <div class="dv-chips"><button class="dv-btn sm" data-st="approved">${icon('check', 14)} قبول</button><button class="dv-btn ghost sm" data-st="hold">تعليق</button><button class="dv-btn red sm" data-st="rejected">رفض</button><button class="dv-btn ghost sm" data-st="new">إعادة للمراجعة</button></div><p class="dv-hint">الحالة الحالية: ${Ap.STATUS[Ap.statusOf(a)]}</p><button class="dv-btn red block" data-del>${icon('trash', 16)} حذف الطلب</button></div>`;
+    $$('[data-st]', p).forEach(b => b.onclick = () => { X.setAppStatus(a.id, b.dataset.st, $('#nt', p).value); toast('تم التحديث', 'ok'); go('dev-app'); });
+    const cb = $('[data-cb]', p); if (cb) cb.onclick = () => { X.cancelBookingDev(cb.dataset.cb); toast('أُلغي الحجز', 'ok'); go('dev-app'); };
+    $('[data-del]', p).onclick = async () => { if (!await confirmSheet({ title: 'حذف الطلب', text: 'سيُحذف الطلب وحجزه نهائياً.', ok: 'حذف', danger: true })) return; X.deleteApp(a.id); go('dev-apps'); };
+  } });
+
+  /* ================= visit slots ================= */
+  page('dev-visits', { title: 'مواعيد الزيارات', nav: 'dev-visits', draw(p) {
+    const V = X.getVisits(), days = new Set(V.open.days), months = new Set(V.open.months), years = new Set(V.open.years), win = { ...V.window };
+    const now = new Date(), y0 = now.getFullYear(), apps = X.listApps();
+    const mlist = Array.from({ length: 12 }, (_, i) => { const d = new Date(y0, now.getMonth() + i, 1); return { key: d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'), label: d.toLocaleDateString('ar-EG', { month: 'long' }), y: d.getFullYear() }; });
+    let pane = days.size ? 'day' : months.size ? 'month' : years.size ? 'year' : 'day', look = '', mon = (V.open.days[0] || '').slice(0, 7) || mlist[0].key;
+    const todayK = now.toISOString().slice(0, 10);
+    const draw = () => {
+      const times = (() => { const m = t => +t.slice(0, 2) * 60 + +t.slice(3), f = n => String(Math.floor(n / 60)).padStart(2, '0') + ':' + String(n % 60).padStart(2, '0'), o = []; for (let x = m(win.from); x + win.step <= m(win.to); x += win.step) o.push(f(x) + '-' + f(x + win.step)); return o; })();
+      const first = new Date(mon + '-01T12:00:00'), pad = (first.getDay() + 1) % 7, n = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+      const cells = Array.from({ length: pad }, () => '<i></i>').concat(Array.from({ length: n }, (_, i) => { const k = mon + '-' + String(i + 1).padStart(2, '0'), c = V.bookings.filter(b => b.date === k).length; return k < todayK ? `<span class="cal-d off">${i + 1}</span>` : `<button type="button" class="cal-d ${days.has(k) ? 'on' : ''} ${k === look ? 'lk' : ''}" data-dy="${k}">${i + 1}${c ? `<em>${c}</em>` : ''}</button>`; }));
+      const panes = { day: `<div class="dv-cal"><div class="cal-h">${['سبت', 'أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة'].map(x => `<b>${x}</b>`).join('')}</div><div class="cal-g">${cells.join('')}</div></div><small class="dv-hint">اضغط اليوم ليُفتح. اضغط مرة أخرى ليُغلق. المحجوز يظهر عليه رقمه.</small>`,
+        month: `<div class="dv-chips">${mlist.map(m => `<button type="button" class="dv-btn ${months.has(m.key) ? '' : 'ghost'} sm" data-mo="${m.key}">${m.label} ${m.y}</button>`).join('')}</div>`,
+        year: `<div class="dv-chips">${[y0, y0 + 1].map(y => `<button type="button" class="dv-btn ${years.has(y) ? '' : 'ghost'}" data-yr="${y}">سنة ${y} كلها</button>`).join('')}</div>` };
+      const lookRows = look ? times.map(t => { const b = V.bookings.find(x => x.date === look && x.time === t), a = b && apps.find(x => x.id === b.appId); return `<div class="dv-line"><span>${Ap.fmtTime12(t)}<small>${b ? 'محجوز: ' + esc(a ? a.church : '—') : 'فاضي'}</small></span><em class="dv-pill ${b ? 'orange' : ''}">${b ? 'محجوز' : 'فاضي'}</em></div>`; }).join('') : '';
+      p.innerHTML = `<div class="dv-grid" style="grid-template-columns:repeat(3,1fr)">${[['day', 'اليوم', days.size + ' يوم'], ['month', 'الشهر', months.size + ' شهر'], ['year', 'السنة', years.size ? [...years].join('، ') : 'غير مفتوحة']].map(([k, t, sub]) => `<button class="dv-act ${pane === k ? 'on' : ''}" data-pn="${k}"><b>${t}</b><small>${sub}</small></button>`).join('')}</div>
+        <div class="dv-card"><h2>${{ day: 'اختر الأيام المفتوحة', month: 'اختر الشهور المفتوحة', year: 'افتح السنة كلها' }[pane]}</h2>
+          ${pane === 'day' ? `<div class="dv-chips">${mlist.map(m => `<button type="button" class="dv-btn ${m.key === mon ? '' : 'ghost'} sm" data-vm="${m.key}">${m.label}</button>`).join('')}</div>` : ''}${panes[pane]}</div>
+        <div class="dv-card"><h2>ساعات الزيارة في اليوم</h2><div class="dv-three"><div class="fld"><label for="vf1">من</label><div class="inp"><input id="vf1" type="time" value="${win.from}"></div></div><div class="fld"><label for="vf2">إلى</label><div class="inp"><input id="vf2" type="time" value="${win.to}"></div></div><div class="fld"><label for="vf3">مدة الموعد</label><div class="inp"><select id="vf3">${[30, 45, 60, 90, 120].map(m => `<option value="${m}" ${m === win.step ? 'selected' : ''}>${m} دقيقة</option>`).join('')}</select></div></div></div>
+          <small class="dv-hint">المستخدم يختار من الساعات المتاحة فقط (${times.length} موعد في اليوم). اللي يتحجز لا يختاره غيره.</small><div class="dv-chips">${times.map(t => `<span class="dv-pill">${Ap.fmtTime12(t)}</span>`).join('')}</div></div>
+        <button class="dv-btn block" data-save>حفظ</button>
+        <div class="dv-card"><h2>الفاضي والمحجوز في يوم</h2><div class="inp"><input id="lk" type="date" value="${look}"></div>${look ? (lookRows || '<p class="dv-empty">لا مواعيد</p>') : '<p class="dv-hint">اختر يوماً لترى كل موعد فاضي أم محجوز.</p>'}</div>
+        <div class="dv-sec"><h3>الحجوزات (${V.bookings.length})</h3>${V.bookings.length ? `<div class="dv-group">${V.bookings.slice().sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time)).map(b => { const a = apps.find(x => x.id === b.appId); return `<button class="dv-row" data-ap="${b.appId}"><span class="dv-ic">${icon('clock', 18)}</span><span class="t">${fmtDate(b.date)} • ${Ap.fmtTime12(b.time)}<small>${esc(a ? a.church : '—')} • <span dir="ltr">${esc(b.phone)}</span></small></span>${icon('left', 16)}</button>`; }).join('')}</div>` : '<p class="dv-empty">لا حجوزات بعد.</p>'}</div>`;
+      const tog = (set, k) => set.has(k) ? set.delete(k) : set.add(k);
+      $$('[data-pn]', p).forEach(b => b.onclick = () => { pane = b.dataset.pn; draw(); });
+      $$('[data-vm]', p).forEach(b => b.onclick = () => { mon = b.dataset.vm; draw(); });
+      $$('[data-dy]', p).forEach(b => b.onclick = () => { tog(days, b.dataset.dy); look = b.dataset.dy; draw(); });
+      $$('[data-mo]', p).forEach(b => b.onclick = () => { tog(months, b.dataset.mo); draw(); });
+      $$('[data-yr]', p).forEach(b => b.onclick = () => { tog(years, +b.dataset.yr); draw(); });
+      const rd = () => { win.from = $('#vf1', p).value || win.from; win.to = $('#vf2', p).value || win.to; win.step = +$('#vf3', p).value; draw(); };
+      ['#vf1', '#vf2', '#vf3'].forEach(i => $(i, p).onchange = rd);
+      $('#lk', p).onchange = e => { look = e.target.value; draw(); };
+      $$('[data-ap]', p).forEach(b => b.onclick = () => { sel = b.dataset.ap; go('dev-app'); });
+      $('[data-save]', p).onclick = () => { try { X.saveVisits({ days: [...days], months: [...months], years: [...years], window: win }); toast('تم الحفظ وسيظهر للمستخدمين', 'ok'); } catch (er) { toast(er.message, 'bad'); } };
+    };
+    draw();
+  } });
+
+  /* ================= subscriptions hub (all buttons) ================= */
+  page('dev-subs', { title: 'الاشتراكات', nav: 'dev-subs', draw(p) {
+    const o = X.overview(), c = Pl.getContacts();
+    const b = (g, ic, t, s2) => `<button class="dv-act" data-g="${g}"><span class="dv-ic">${icon(ic, 20)}</span><b>${t}</b><small>${s2}</small></button>`;
+    p.innerHTML = `<div class="dv-stats">${stat(o.subs, 'اشتراك فعّال', 'gem', 'good')}${stat(o.plans, 'باقة', 'gem')}${stat(o.expiring, 'ينتهي قريباً', 'clock', o.expiring ? 'warn' : '')}</div>
+      <div class="dv-grid">${b('dev-plans', 'gem', 'الباقات', `${o.plans} باقة`)}${b('dev-locks', 'grid', 'الكروت', `إظهار وإخفاء وأقفال`)}${b('dev-ai', 'bot', 'رفيقي', `${o.aiUsed} رسالة`)}</div>`;
+    $$('[data-g]', p).forEach(x => x.onclick = () => go(x.dataset.g));
+  } });
+
+  /* ================= maintenance window ================= */
+  page('dev-maint', { title: 'الصيانة', nav: 'dev-maint', draw(p) {
+    const ms = X.maintState(), st = X.getSettings(), nm = k => (CARDS.find(c => c.key === k) || { title: k }).title;
+    const status = ms.on ? `<div class="dv-head"><span class="dv-ic big red">${icon('gear', 22)}</span><div><h2>الصيانة مُفعَّلة</h2><small>${ms.site ? 'الموقع كله' : ''}${ms.site && ms.cards.length ? ' + ' : ''}${ms.cards.length ? ms.cards.map(nm).join('، ') : ''}</small></div></div>` : `<div class="dv-head"><span class="dv-ic big green">${icon('check', 22)}</span><div><h2>لا توجد صيانة الآن</h2><small>اجعل كارتاً «صيانة» من صفحة الأقفال، أو فعّل صيانة الموقع كله</small></div></div>`;
+    const win = ms.win ? `<div class="dv-count ${ms.over ? 'over' : ms.soon ? 'soon' : ''}"><small>${ms.over ? 'انتهت المدة المتوقعة' : 'المتبقي من المدة المتوقعة'}</small><b>${ms.over ? 'متأخرة ' + Pl.fmtLeft(-ms.left) : Pl.fmtLeft(ms.left)}</b>${ms.win.remind ? `<small>تنبيه قبل الانتهاء بـ ${ms.win.remind} دقيقة</small>` : ''}</div>
+      <div class="dv-chips"><button class="dv-btn ghost sm" data-ex="30">+ 30 دقيقة</button><button class="dv-btn ghost sm" data-ex="60">+ ساعة</button><button class="dv-btn ghost sm" data-ex="360">+ 6 ساعات</button><button class="dv-btn ghost sm" data-ex="1440">+ يوم</button></div>` : '';
+    p.innerHTML = `<div class="dv-card">${status}${win}${ms.on ? '<button class="dv-btn red block" data-end>إنهاء الصيانة الآن وفتح كل شيء</button>' : ''}</div>
+      <div class="dv-card"><h2>${ms.win ? 'تغيير المدة المتوقعة' : 'المدة المتوقعة'}</h2><p class="dv-hint">تظهر للمستخدمين «متوقع أن تنتهي خلال…». وسأنبهك داخل لوحة المطور قبل الانتهاء بالمدة التي تحددها، ويمكنك التمديد.</p>
+        <form id="wf" class="dv-form" novalidate><div class="dv-two">${field({ label: 'المدة', name: 'amount', value: '', ltr: true, mode: 'numeric', ph: '2' })}<div class="fld"><label for="un">الوحدة</label><div class="inp"><select id="un" name="unit"><option value="m">دقيقة</option><option value="h" selected>ساعة</option><option value="d">يوم</option></select></div></div></div>
+        ${field({ label: 'نبّهني قبل الانتهاء بـ (دقيقة)', name: 'remind', value: ms.win ? ms.win.remind : 15, ltr: true, mode: 'numeric' })}
+        <button class="dv-btn block" type="submit">${ms.win ? 'تحديث المدة' : 'بدء العدّاد'}</button></form></div>
+      <div class="dv-card"><h2>كروت تحت الصيانة</h2><p class="dv-hint">الكارت المُفعَّل يظهر للمستخدمين عليه سلاسل وقفل وكلمة «صيانة».</p><div class="dv-group flat">${CARDS.filter(c => c.key !== 'settings').map(c => `<label class="dv-row"><span class="dv-ic">${icon(c.icon, 18)}</span><span class="t">${c.title}</span>${sw(ms.cards.includes(c.key), `data-mc="${c.key}"`)}</label>`).join('')}</div></div>
+      <div class="dv-card"><h2>صيانة الموقع كله</h2><p class="dv-hint">أول ما يفتح أي مستخدم الموقع تظهر له شاشة سوداء بالرسالة والعدّاد فقط.</p><form id="sf" class="dv-form" novalidate><label class="dv-row"><span class="t">منع كل المستخدمين مؤقتاً<small>بدلاً من كارت واحد</small></span>${sw(st.site.maint, 'name="sm"')}</label>${field({ label: 'رسالة تظهر لهم', name: 'msg', value: st.site.msg })}<button class="dv-btn ghost block" type="submit">حفظ</button></form></div>`;
+    $$('[data-mc]', p).forEach(i => i.onchange = () => { X.setMaint(i.dataset.mc, i.checked); toast(i.checked ? 'وُضع في الصيانة' : 'تم الفتح', 'ok'); });
+    $$('[data-ex]', p).forEach(b => b.onclick = () => { X.extendMaint(b.dataset.ex); toast('تم التمديد', 'ok'); go('dev-maint'); });
+    const en = $('[data-end]', p); if (en) en.onclick = async () => { if (!await confirmSheet({ title: 'إنهاء الصيانة', text: 'ستُفتح كل الكروت والموقع للمستخدمين الآن.', ok: 'إنهاء' })) return; X.endMaint(); toast('انتهت الصيانة', 'ok'); go('dev-maint'); };
+    $('#wf', p).onsubmit = e => { e.preventDefault(); const el = e.target.elements; try { X.setMaintWin({ amount: el.amount.value, unit: el.unit.value, remind: el.remind.value }); toast('تم ضبط المدة', 'ok'); go('dev-maint'); } catch (er) { toast(er.message, 'bad'); } };
+    $('#sf', p).onsubmit = e => { e.preventDefault(); const el = e.target.elements; try { X.saveSettings({ aiFree: st.aiFree, siteMaint: el.sm.checked, siteMsg: el.msg.value }); toast('تم الحفظ', 'ok'); go('dev-maint'); } catch (er) { toast(er.message, 'bad'); } };
+  } });
+
+  /* ================= update ================= */
+  page('dev-update', { title: 'التحديثات', nav: 'dev-update', draw(p) {
+    const cur = X.getSettings().update;
+    p.innerHTML = `${cur ? `<div class="dv-card"><h2>التحديث الحالي</h2><div class="dv-head"><span class="dv-ic big gold">${icon('download', 22)}</span><div><b>${esc(cur.title)}</b><small>الإصدار ${esc(cur.version)} • ${day(cur.at)}</small></div></div>${cur.notes.map(n => `<p class="dv-hint">• ${esc(n)}</p>`).join('')}<button class="dv-btn red block" data-clr>إيقاف إظهار التحديث</button></div>` : ''}
+      <div class="dv-card"><h2>${cur ? 'نشر تحديث جديد' : 'نشر تحديث'}</h2><p class="dv-hint">يظهر للمستخدمين في منتصف الشاشة عند فتح الموقع مرة واحدة، بزر «تحديث».</p>
+      <form id="uf" class="dv-form" novalidate>${field({ label: 'رقم الإصدار' + REQ, name: 'version', value: '', ltr: true, ph: '1.1' })}${field({ label: 'عنوان التحديث', name: 'title', value: '', ph: 'ميزات جديدة' })}<div class="fld"><label for="un">ما الجديد؟ (سطر لكل نقطة)</label><div class="inp"><textarea id="un" name="notes" style="min-height:90px" placeholder="شكل جديد للباقات&#10;تحسينات في الحضور"></textarea></div></div><button class="dv-btn block" type="submit">نشر التحديث</button></form></div>`;
+    const c = $('[data-clr]', p); if (c) c.onclick = () => { X.clearUpdate(); toast('تم الإيقاف', 'ok'); go('dev-update'); };
+    $('#uf', p).onsubmit = e => { e.preventDefault(); const el = e.target.elements; try { X.publishUpdate({ version: el.version.value, title: el.title.value, notes: el.notes.value }); toast('تم نشر التحديث', 'ok'); go('dev-update'); } catch (er) { toast(er.message, 'bad'); } };
+  } });
+
+  /* ================= preview (demo account) ================= */
+  page('dev-preview', { title: 'معاينة المستخدم', nav: 'dev-preview', draw(p) {
+    const plans = Pl.listPlans(); let pick = 'none';
+    p.innerHTML = `<div class="dv-card"><h2>حساب وهمي</h2><p class="dv-hint">يفتح الموقع كما يراه المستخدم بحساب وخدمة تجريبية منفصلين تماماً. لا يلمس أي حساب أو خدمة حقيقية، ويُمسح عند كل معاينة جديدة.</p></div>
+      <div class="dv-card"><h2>اعرض الحساب الوهمي</h2><div class="dv-group flat" id="pk">${[['none', 'بدون اشتراك', 'ترى الأقفال والإعلان والباقات'], ...plans.map(q2 => [q2.id, 'مشترك في «' + q2.name + '»', q2.all ? 'كل الميزات' : q2.cards.length + ' كروت'])].map(([id, t, s], i) => `<button type="button" class="dv-row opt ${i === 0 ? 'on' : ''}" data-o="${id}"><span class="t">${esc(t)}<small>${esc(s)}</small></span><span class="dv-radio"></span></button>`).join('')}</div>
+      <button class="dv-btn block" data-go>${icon('eye', 16)} ابدأ المعاينة</button></div>`;
+    $$('[data-o]', p).forEach(b => b.onclick = () => { pick = b.dataset.o; $$('[data-o]', p).forEach(x => x.classList.toggle('on', x === b)); });
+    $('[data-go]', p).onclick = () => { try { sessionStorage.setItem('dev_preview', '1'); sessionStorage.setItem('dev_seed', pick); } catch { /* ignore */ } location.hash = 'home'; location.reload(); };
+  } });
+
+  /* ================= settings ================= */
+  page('dev-settings', { title: 'الإعدادات', nav: 'dev-settings', draw(p, ctx) {
+    const st = X.getSettings();
+    p.innerHTML = `<div class="dv-card"><h2>حسابي</h2><div class="dv-head"><span class="dv-ic big gold">${icon('shield', 22)}</span><div><b>${esc(ctx.user.name)}</b><small dir="ltr">${esc(ctx.user.phone)}</small></div></div>
+        <form id="nf" class="dv-form" novalidate>${field({ label: 'الاسم', name: 'name', value: ctx.user.name })}<button class="dv-btn ghost block" type="submit">حفظ الاسم</button></form></div>
+      <div class="dv-card"><h2>أمان الحساب</h2><form id="pf" class="dv-form" novalidate>${field({ label: 'كلمة المرور الحالية', name: 'old', type: 'password', ltr: true })}${field({ label: 'كلمة المرور الجديدة', name: 'nw', type: 'password', ltr: true })}${field({ label: 'تأكيد كلمة المرور الجديدة', name: 'cf', type: 'password', ltr: true })}<button class="dv-btn block" type="submit">تغيير كلمة المرور</button></form><p class="dv-hint">الدخول مؤقتاً برقم المطور فقط. الرقم السري والاسم السري وكلمة الموافقة والجهاز المعتمد تُضاف في النهاية.</p></div>
+      <div class="dv-card"><h2>الموقع</h2><form id="sf" class="dv-form" novalidate><label class="dv-row"><span class="t">وضع صيانة الموقع كله<small>يمنع المستخدمين مؤقتاً ويظهر لهم الرسالة</small></span>${sw(st.site.maint, 'name="sm"')}</label>${field({ label: 'رسالة الصيانة', name: 'msg', value: st.site.msg })}<button class="dv-btn block" type="submit">حفظ</button></form></div>
+      <div class="dv-group"><button class="dv-row" data-g="dev-update"><span class="dv-ic">${icon('download', 19)}</span><span class="t">التحديثات<small>${st.update ? 'الإصدار ' + esc(st.update.version) : 'لا يوجد تحديث منشور'}</small></span>${icon('left', 16)}</button><button class="dv-row" data-g="dev-contact"><span class="dv-ic">${icon('phone', 19)}</span><span class="t">أرقام التواصل</span>${icon('left', 16)}</button><button class="dv-row" data-g="dev-locks"><span class="dv-ic">${icon('lock', 19)}</span><span class="t">الأقفال والصيانة</span>${icon('left', 16)}</button><button class="dv-row" data-out><span class="dv-ic red">${icon('out', 19)}</span><span class="t">تسجيل الخروج</span></button></div>`;
+    $$('[data-g]', p).forEach(b => b.onclick = () => go(b.dataset.g));
+    $('[data-out]', p).onclick = () => { Auth.logout(); location.hash = 'login'; };
+    $('#nf', p).onsubmit = e => { e.preventDefault(); try { X.renameMe(e.target.elements.name.value); toast('تم الحفظ', 'ok'); go('dev-settings'); } catch (er) { toast(er.message, 'bad'); } };
+    $('#pf', p).onsubmit = async e => { e.preventDefault(); const el = e.target.elements; try { await X.changeMyPassword(el.old.value, el.nw.value, el.cf.value); toast('تم تغيير كلمة المرور', 'ok'); e.target.reset(); } catch (er) { toast(er.message, 'bad'); } };
+    $('#sf', p).onsubmit = e => { e.preventDefault(); const el = e.target.elements; try { X.saveSettings({ aiFree: st.aiFree, siteMaint: el.sm.checked, siteMsg: el.msg.value }); toast('تم الحفظ', 'ok'); } catch (er) { toast(er.message, 'bad'); } };
+  } });
+  /* ================= companion (inside subscriptions) ================= */
+  page('dev-ai', { title: 'رفيقي', sub: true, backTo: 'dev-subs', nav: 'dev-subs', draw(p) {
+    const st = X.getSettings(), us = X.listUsers().filter(u => u.aiUsed).sort((a, b) => b.aiUsed - a.aiUsed).slice(0, 8), o = X.overview();
+    p.innerHTML = `<div class="dv-card"><div class="dv-head"><span class="dv-ic big green">${icon('bot', 22)}</span><div><h2>رفيقي (أبونا)</h2><small>${o.aiUsed} رسالة أُرسلت إجمالاً</small></div></div>
+        <p class="dv-hint">غير المشتركين يرسلون عدداً محدداً من الرسائل المجانية، وبعدها تظهر لهم ورقة الاشتراك. المشتركون في باقة تشمل «رفيقي» بلا حد.</p>
+        <form id="af" class="dv-form" novalidate>${field({ label: 'عدد الرسائل المجانية لكل مستخدم', name: 'ai', value: st.aiFree, ltr: true, mode: 'numeric', hint: '0 = بلا حد' })}<button class="dv-btn block" type="submit">حفظ</button></form></div>
+      <div class="dv-card"><h2>أكثر المستخدمين استخداماً</h2>${us.length ? us.map(u => `<div class="dv-line"><span>${esc(u.name)}<small dir="ltr" style="text-align:start">${esc(u.phone)}</small></span><b>${u.aiUsed}</b></div>`).join('') : '<p class="dv-empty">لا استخدام بعد.</p>'}</div>`;
+    $('#af', p).onsubmit = e => { e.preventDefault(); try { X.saveSettings({ aiFree: e.target.elements.ai.value, siteMaint: st.site.maint, siteMsg: st.site.msg }); toast('تم الحفظ', 'ok'); } catch (er) { toast(er.message, 'bad'); } };
+  } });
+
+  /* ================= more ================= */
+  page('dev-more', { title: 'المزيد', nav: 'dev-more', draw(p, ctx) {
+    const st = X.getSettings(), th = X.listThemes();
+    const row = (g, ic, tone, t, s2) => `<button class="dv-row" data-g="${g}"><span class="dv-ic ${tone}">${icon(ic, 19)}</span><span class="t">${t}<small>${s2}</small></span>${icon('left', 16)}</button>`;
+    p.innerHTML = `<div class="dv-group">${row('dev-subs', 'gem', '', 'الاشتراكات', 'الباقات والأقفال ورفيقي والتواصل')}${row('dev-maint', 'gear', '', 'الصيانة', 'مدة متوقعة وتنبيه قبل الانتهاء')}${row('dev-themes', 'palette', '', 'الثيمات', th.filter(x => x.on).length ? th.filter(x => x.on).length + ' ثيم مُفعَّل' : 'زينة الأعياد على الشاشات')}${row('dev-update', 'download', '', 'التحديثات', st.update ? 'الإصدار ' + esc(st.update.version) : 'إعلان تحديث للمستخدمين')}${row('dev-preview', 'eye', '', 'معاينة المستخدم', 'حساب وهمي منفصل')}${row('dev-settings', 'gear', '', 'الإعدادات', 'حسابي، الأمان، صيانة الموقع')}</div>
+      <div class="dv-group"><button class="dv-row" data-out><span class="dv-ic red">${icon('out', 19)}</span><span class="t">تسجيل الخروج</span></button></div>`;
+    $$('[data-g]', p).forEach(b => b.onclick = () => go(b.dataset.g));
+    $('[data-out]', p).onclick = () => { Auth.logout(); location.hash = 'login'; };
+  } });
+
+  /* ================= themes ================= */
+  page('dev-themes', { title: 'الثيمات', nav: 'dev-themes', draw(p) {
+    const th = X.listThemes(); const EM = { christmas: '🎄', easter: '✝️' };
+    p.innerHTML = `<div class="dv-card"><h2>حابب تضيف ثيم؟</h2><p class="dv-hint">اختر المناسبة، ثم أضف أو أزل القطع التي تريدها. الزينة خفيفة ولا تعطل أي زر.</p><div class="dv-tpl">${Object.entries(TEMPLATES).map(([k, t]) => `<button data-add="${k}"><span class="em">${EM[k]}</span><b>${t.name}</b></button>`).join('')}</div></div>
+      <div class="dv-sec"><h3>الثيمات المضافة (${th.length})</h3>${th.length ? `<div class="dv-group">${th.map(t => `<div class="dv-row"><span class="dv-theme" style="flex:1;min-width:0"><span class="em">${EM[t.key]}</span><span class="t" style="display:flex;flex-direction:column;font-weight:600">${esc(t.name)}<small style="color:var(--muted);font-weight:400">${t.from || t.to ? (t.from || '…') + ' ← ' + (t.to || '…') : 'بدون تاريخ، يعمل ما دام مُفعَّلاً'}</small></span></span>${sw(t.on, `data-on="${t.id}"`)}<button class="dv-b" data-ed="${t.id}" aria-label="تعديل">${icon('edit', 16)}</button></div>`).join('')}</div>` : '<p class="dv-empty">لم تضف ثيماً بعد.</p>'}</div>`;
+    $$('[data-add]', p).forEach(b => b.onclick = () => { sel = 'new:' + b.dataset.add; go('dev-theme'); });
+    $$('[data-on]', p).forEach(i => i.onchange = () => { X.toggleTheme(i.dataset.on); toast(i.checked ? 'تم التفعيل' : 'تم الإيقاف', 'ok'); });
+    $$('[data-ed]', p).forEach(b => b.onclick = () => { sel = b.dataset.ed; go('dev-theme'); });
+  } });
+  page('dev-theme', { title: 'ثيم', sub: true, backTo: 'dev-themes', nav: 'dev-themes', draw(p) {
+    const isNew = String(sel).startsWith('new:'); const t = isNew ? null : X.listThemes().find(x => x.id === sel); if (!isNew && !t) return go('dev-themes');
+    const key = isNew ? sel.slice(4) : t.key, tpl = TEMPLATES[key]; const pcs = { ...defaultPieces(key), ...(t ? t.pieces : {}) };
+    p.innerHTML = `<form class="form dv-form" novalidate>
+      ${field({ label: 'اسم الثيم' + REQ, name: 'name', value: t ? t.name : tpl.name })}
+      <div class="fld"><label>القطع الظاهرة على الشاشات</label><div class="chips">${Object.entries(tpl.pieces).map(([k, n]) => `<button type="button" class="chipb ${pcs[k] ? 'on' : ''}" data-pc="${k}">${n}</button>`).join('')}</div></div>
+      ${field({ label: 'عبارة التهنئة', name: 'greeting', value: t ? t.greeting : tpl.greeting })}
+      <div class="dv-two"><div class="fld"><label for="tf">يبدأ في</label><div class="inp"><input id="tf" type="date" name="from" value="${t ? t.from : ''}"></div></div><div class="fld"><label for="tt">ينتهي في</label><div class="inp"><input id="tt" type="date" name="to" value="${t ? t.to : ''}"></div></div></div>
+      <p class="dv-hint">التاريخ اختياري: لو تركته فارغاً يعمل الثيم ما دام مُفعَّلاً.</p>
+      <label class="dv-row"><span class="t">تفعيل الثيم</span>${sw(!t || t.on, 'name="on"')}</label>
+      <button type="button" class="dv-btn ghost block" data-pv>${icon('eye', 16)} معاينة على الشاشة</button>
+      <button class="dv-btn block" type="submit">حفظ الثيم</button>${t ? '<button type="button" class="dv-btn red block" data-del>حذف الثيم</button>' : ''}</form>`;
+    $$('[data-pc]', p).forEach(b => b.onclick = () => { pcs[b.dataset.pc] = !pcs[b.dataset.pc]; b.classList.toggle('on', pcs[b.dataset.pc]); });
+    const cur = () => { const el = $('form', p).elements; return { key, pieces: { ...pcs }, greeting: el.greeting.value }; };
+    $('[data-pv]', p).onclick = () => { previewTheme(cur()); toast('معاينة لمدة قصيرة', 'ok'); };
+    $('form', p).onsubmit = e => { e.preventDefault(); const el = e.target.elements; try { X.saveTheme({ id: t && t.id, key, name: el.name.value, on: el.on.checked, pieces: { ...pcs }, greeting: el.greeting.value, from: el.from.value, to: el.to.value }); toast('تم حفظ الثيم', 'ok'); go('dev-themes'); } catch (er) { toast(er.message, 'bad'); } };
+    const d = $('[data-del]', p); if (d) d.onclick = async () => { if (!await confirmSheet({ title: 'حذف الثيم', text: 'سيُحذف الثيم ويختفي من شاشات المستخدمين.', ok: 'حذف', danger: true })) return; X.deleteTheme(t.id); go('dev-themes'); };
+  } });
+}
