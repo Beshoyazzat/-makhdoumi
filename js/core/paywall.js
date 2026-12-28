@@ -20,11 +20,13 @@ export function planCards(plans, { serviceName = '', current = '' } = {}) {
     </article>`; }).join('')}</div>`;
 }
 export function paywall(key, serviceName = '') {
-  const k = CARDS.find(c => c.key === key), plans = Pl.listPlans().filter(p => p.all || p.cards.includes(key)), c = Pl.getContacts();
+  const k = CARDS.find(c => c.key === key), plans = Pl.listPlans().filter(p => p.all || p.cards.includes(key)), c = Pl.getContacts(), cp = Pl.cardPrice(key);
+  const title = k ? k.title : 'ميزة مدفوعة';
+  const msg = `السلام عليكم، أريد الاشتراك في كارت «${title}»${serviceName ? ' لخدمة ' + serviceName : ''}${cp ? ' بسعر ' + cp.price + (cp.period ? ' (' + cp.period + ')' : '') : ''}.`;
   const s = sheet(`<div class="pw">
-    <div class="pw-top"><span class="pw-lock">${icon('lock', 26)}</span><h3>${esc(k ? k.title : 'ميزة مدفوعة')}</h3><p>هذه الميزة متاحة للمشتركين فقط. اختر الباقة المناسبة ثم تواصل معنا ليتم التفعيل.</p></div>
-    ${planCards(plans, { serviceName })}
-    ${c.whatsapp ? `<p class="hint" style="text-align:center">رقم الاشتراك: <span dir="ltr">${esc(c.whatsapp)}</span></p>` : '<p class="hint" style="text-align:center">رقم الاشتراك لم يُضَف بعد.</p>'}
+    <div class="pw-top"><span class="pw-lock">${icon('lock', 26)}</span><h3>${esc(title)}</h3><p>هذه الميزة متاحة للمشتركين فقط.</p>${cp ? `<div class="plan-p" style="justify-content:center"><b>${esc(cp.price)}</b><small>${esc(cp.period || '')}</small></div>` : ''}</div>
+    ${c.whatsapp ? `<a class="plan-btn" target="_blank" rel="noopener" href="${Pl.waLink(c.whatsapp, msg)}">${icon('msg', 16)} اشترك عبر واتساب</a>` : '<p class="hint" style="text-align:center">رقم الاشتراك لم يُضَف بعد.</p>'}
+    ${plans.length ? `<h4 style="margin:14px 0 6px">باقات تشمل هذا الكارت</h4>${planCards(plans, { serviceName })}` : ''}
     <button class="btn glass block" data-ok>إغلاق</button></div>`);
   s.el.querySelector('[data-ok]').onclick = closeSheet;
 }

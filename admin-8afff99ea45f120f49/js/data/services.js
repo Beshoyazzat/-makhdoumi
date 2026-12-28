@@ -1,5 +1,6 @@
 // Services (each church service is independent), roles, quick-card layout, servant attendance.
 import * as DB from './db.js';
+import * as Cloud from './cloud.js';
 import { me, setPrefs, publicUser, fail } from './auth.js';
 import { uid, vText, vName, vPhone, today, clone } from '../core/util.js';
 
@@ -158,6 +159,7 @@ export async function createInvite(sid, { role, label, phone, classId }) {
     if (!classId || !D().classes.some(c => c.id === classId && c.serviceId === sid)) throw fail('اختر الفصل الذي سيخدم فيه');
     nm = n.value; ph = p.value; cid = classId;
   }
+  if (Cloud.enabled()) { const code = await Cloud.createInvite(sid, role, nm, ph, cid); return { code, expires: Date.now() + 300000 }; }
   const code = rnd(8, ABC), temp = rnd(6, ABC);
   D().invitations = D().invitations || [];
   D().invitations.push({ id: uid(), serviceId: sid, code, pass: await makePass(temp), role, label: nm, phone: ph, classId: cid, status: 'pending', createdAt: Date.now(), expires: Date.now() + 7 * 864e5, createdBy: me().id });
@@ -170,9 +172,16 @@ export function listInvites(sid) {
 export function revokeInvite(sid, id) {
   if (!canManageTeam(sid)) throw fail('لمسؤول الخدمة وأمينها فقط');
   const i = (D().invitations || []).find(x => x.id === id && x.serviceId === sid); if (!i) throw fail('الدعوة غير موجودة');
-  if (i.status === 'pending') { i.status = 'revoked'; DB.commit(); }
+  if (i.status === 'pending') { i.status = 'revoked'; DB.commit(true); if (Cloud.enabled()) Cloud.revokeInvite(i.code).catch(() => {}); }
 }
+const JOIN_ERR = { bad: 'الكود غير صحيح', locked: 'محاولات خاطئة كثيرة، حاول بعد 5 دقائق', revoked: 'هذه الدعوة ملغاة', used: 'هذه الدعوة استُخدمت من قبل', expired: 'انتهت صلاحية الدعوة (5 دقائق)، اطلب دعوة جديدة', member: 'أنت عضو في هذه الخدمة بالفعل' };
 export async function joinByInvite(code, temp) {
+  if (Cloud.enabled()) {
+    const c = String(code || '').trim().toUpperCase(); if (!/^[A-Z2-9]{6}$/.test(c)) throw fail('الكود 6 أحرف أو أرقام');
+    const r = await Cloud.redeemInvite(c); if (!r || !r.ok) throw fail(JOIN_ERR[r && r.error] || 'تعذر الانضمام');
+    await Cloud.pull('full'); const sv = D().services.find(x => x.id === r.serviceId); if (!sv) throw fail('تم الانضمام، أعد فتح التطبيق لتظهر الخدمة');
+    setPrefs({ serviceId: sv.id }); return clone(sv);
+  }
   const u = me(); const key = 'inv:' + u.id; const a = D().attempts[key] || { n: 0, until: 0 };
   if (a.until > Date.now()) throw fail('محاولات خاطئة كثيرة، حاول بعد 5 دقائق');
   const i = (D().invitations || []).find(x => x.code === String(code || '').trim().toUpperCase());

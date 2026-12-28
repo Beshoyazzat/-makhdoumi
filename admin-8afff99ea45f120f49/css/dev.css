@@ -136,3 +136,7 @@ html.devmode{--dv:#3b5bdb;--dvs:color-mix(in srgb,#3b5bdb 12%,transparent)}
 .dv-stats.col .dv-stat span{margin:0;width:26px;height:26px;flex:none}
 .dv-stats.col .dv-stat b,.dv-stats.col .dv-stat strong{font-size:1.05rem}
 .dv-gate{max-width:420px;margin:0 auto;padding:max(28px,env(safe-area-inset-top,0px)) 16px 24px;display:flex;flex-direction:column;gap:12px;text-align:center}.dv-gate h1{margin:0;font-size:1.3rem}.dv-gate .dv-logo.big{width:60px;height:60px;border-radius:20px;margin:0 auto;display:grid;place-items:center}.dv-gate form{text-align:start;display:flex;flex-direction:column;gap:10px}
+.dv-pr{display:flex;flex-direction:column;gap:6px}
+.dv-in{width:100%;min-width:0;box-sizing:border-box;border:1.5px solid var(--line);background:var(--surface-solid);color:inherit;border-radius:12px;padding:8px 10px;font:inherit;font-size:.8rem}
+.dv-tile .dv-row{padding:2px 0;background:none;border:0}
+.dv-tile .dv-two{display:grid;grid-template-columns:1fr 1fr;gap:6px}

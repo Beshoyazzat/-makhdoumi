@@ -26,10 +26,13 @@ const PERSONA = `أنت «أبونا»، أب كاهن ومرشد روحي في 
 
 const clean = t => String(t || '').replace(/\*\*?/g, '').replace(/^#{1,6}\s*/gm, '').replace(/`+/g, '').replace(/^\s*[-•]\s+/gm, '- ').trim();
 
+/** The assistant needs a model behind it. Until the site has one, the screens show a calm «coming soon». */
+export const available = () => !!(window.claude && window.claude.use);
+
 /** messages: [{role:'user'|'assistant', text}] ending on a user message. Calls onText(partial) while streaming. */
 export async function ask(messages, onText, signal) {
   const sample = await (window.claude && window.claude.use ? window.claude.use('sample') : null);
-  if (!sample) throw Object.assign(new Error('أبونا غير متصل في هذه النسخة. سيتم ربطه بخدمة الذكاء الاصطناعي على الخادم عند نشر الموقع.'), { user: true, code: 'offline' });
+  if (!sample) throw Object.assign(new Error('أبونا سيكون متاحاً قريباً'), { user: true, code: 'offline' });
   const turns = messages.slice(-20).map((m, i) => ({ role: m.role, content: String(m.text) }));
   turns[0] = { role: 'user', content: `${PERSONA}\n\n---\nالمحادثة تبدأ الآن.\n${turns[0].role === 'user' ? turns[0].content : ''}` };
   if (turns[0].role !== 'user') turns.unshift({ role: 'user', content: PERSONA });

@@ -180,11 +180,16 @@ export function register(reg, go) {
 
   /* ================= locks / maintenance ================= */
   page('dev-locks', { title: 'الكروت', sub: true, backTo: 'dev-subs', nav: 'dev-subs', draw(p) {
-    const P = Pl.plat(); const mode = k => P.maint.includes(k) ? 'maint' : P.locks.includes(k) ? 'sub' : 'open', hid = k => (P.hiddenCards || []).includes(k);
-    p.innerHTML = `<div class="dv-card"><h2>التحكم في الكروت</h2><p class="dv-hint"><b>الإظهار:</b> الكارت المخفي يختفي من كل المستخدمين.<br><b>اشتراك:</b> لا يفتحه إلا مشترك في باقة تشمله.<br><b>صيانة:</b> مغلق للجميع وعليه سلاسل وقفل.</p></div>
-      <div class="dv-tiles">${CARDS.filter(c => c.key !== 'settings').map(c => `<div class="dv-tile ${hid(c.key) ? 'off' : ''}" data-t="${c.key}"><div class="top"><span class="dv-ic">${icon(c.icon, 19)}</span><b>${c.title}</b>${sw(!hid(c.key), `data-h="${c.key}"`)}</div><div class="dv-seg3" data-k="${c.key}">${[['open', 'مفتوح'], ['sub', 'اشتراك'], ['maint', 'صيانة']].map(([m, t]) => `<button data-m="${m}" class="${mode(c.key) === m ? 'on ' + m : ''}">${t}</button>`).join('')}</div></div>`).join('')}</div>`;
+    const P = Pl.plat(); const hid = k => (P.hiddenCards || []).includes(k), isSub = k => P.locks.includes(k), isMt = k => P.maint.includes(k), pr = k => (P.cardPrices || {})[k] || {};
+    p.innerHTML = `<div class="dv-card"><h2>التحكم في الكروت</h2><p class="dv-hint"><b>الإظهار:</b> الكارت المخفي يختفي من كل المستخدمين.<br><b>يحتاج اشتراكاً:</b> لا يفتحه إلا مشترك، وتحدد سعره، وعند الضغط على «اشتراك» يفتح واتساب برقمك برسالة جاهزة.<br><b>صيانة:</b> مفتاح مستقل، يغلق الكارت للجميع مؤقتاً.</p></div>
+      <div class="dv-tiles">${CARDS.filter(c => c.key !== 'settings').map(c => `<div class="dv-tile ${hid(c.key) ? 'off' : ''}" data-t="${c.key}"><div class="top"><span class="dv-ic">${icon(c.icon, 19)}</span><b>${c.title}</b>${sw(!hid(c.key), `data-h="${c.key}"`)}</div>
+        <label class="dv-row"><span class="t">يحتاج اشتراكاً</span>${sw(isSub(c.key), `data-s="${c.key}"`)}</label>
+        <div class="dv-pr" data-pr="${c.key}" ${isSub(c.key) ? '' : 'hidden'}><div class="dv-two"><input class="dv-in" dir="ltr" inputmode="text" placeholder="السعر مثل 50 جنيه" value="${esc(pr(c.key).price || '')}" data-pp="${c.key}"><input class="dv-in" placeholder="المدة مثل شهرياً" value="${esc(pr(c.key).period || '')}" data-pd="${c.key}"></div><button class="dv-btn sm" data-ps="${c.key}">حفظ السعر</button></div>
+        <label class="dv-row"><span class="t">صيانة<small>مغلق للجميع مؤقتاً</small></span>${sw(isMt(c.key), `data-m="${c.key}"`)}</label></div>`).join('')}</div>`;
     $$('[data-h]', p).forEach(i => i.onchange = () => { X.setCardHidden(i.dataset.h, !i.checked); $('[data-t="' + i.dataset.h + '"]', p).classList.toggle('off', !i.checked); toast(i.checked ? 'الكارت ظاهر للمستخدمين' : 'تم إخفاء الكارت', 'ok'); });
-    $$('.dv-seg3', p).forEach(g => $$('button', g).forEach(b => b.onclick = () => { X.setCardMode(g.dataset.k, b.dataset.m); $$('button', g).forEach(x => x.className = x === b ? 'on ' + b.dataset.m : ''); toast({ open: 'تم الفتح', sub: 'يحتاج اشتراكاً الآن', maint: 'وُضع في الصيانة' }[b.dataset.m], 'ok'); }));
+    $$('[data-s]', p).forEach(i => i.onchange = () => { X.setCardSub(i.dataset.s, i.checked); $('[data-pr="' + i.dataset.s + '"]', p).hidden = !i.checked; toast(i.checked ? 'يحتاج اشتراكاً الآن، حدد السعر' : 'أصبح مفتوحاً بدون اشتراك', 'ok'); });
+    $$('[data-m]', p).forEach(i => i.onchange = () => { X.setCardMaint(i.dataset.m, i.checked); toast(i.checked ? 'وُضع في الصيانة' : 'خرج من الصيانة', 'ok'); });
+    $$('[data-ps]', p).forEach(b => b.onclick = () => { const k = b.dataset.ps; X.setCardPrice(k, $('[data-pp="' + k + '"]', p).value, $('[data-pd="' + k + '"]', p).value); toast('تم حفظ السعر', 'ok'); });
   } });
 
   /* ================= ads ================= */

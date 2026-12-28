@@ -8,7 +8,15 @@ const URL = 'https://pvzriqtlrycclfpbtcyh.supabase.co';
 const KEY = 'sb_publishable_rSoz_xh4vkQ-jVTuzECHaQ_VhObt_76';
 const SDK = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
 // Settings the developer controls and every user reads.
-export const PUBLIC_KEYS = ['plans', 'locks', 'maint', 'ads', 'contacts', 'aiFree', 'update', 'themes', 'maintWin', 'hiddenCards', 'site', 'splash', 'about'];
+export const PUBLIC_KEYS = ['plans', 'locks', 'maint', 'cardPrices', 'ads', 'contacts', 'aiFree', 'update', 'themes', 'maintWin', 'hiddenCards', 'site', 'splash', 'about', 'broadcasts'];
+// Service data lives in one generic table; the database decides who may read or write each row (membership based).
+const REC = ['services', 'memberships', 'members', 'classes', 'curriculum', 'followups', 'distributions', 'messages', 'archives', 'attendance', 'recitation', 'servantAtt', 'chats', 'feedback', 'subs'];
+const DEV_REC = ['services', 'memberships', 'members', 'classes', 'subs'];
+const colsNow = () => (DEV && devOpenFlag ? DEV_REC : REC);
+const arrOf = (d, c) => c === 'subs' ? ((d.platform = d.platform || {}).subs = (d.platform.subs || [])) : (d[c] = d[c] || []);
+const keyOf = (c, it) => c === 'memberships' ? it.serviceId + ':' + it.userId : it.id;
+const svcOf = (c, it) => c === 'services' ? it.id : (it.serviceId || null);
+let lastRec = '1970-01-01T00:00:00Z';
 
 let lastSig = '', sb = null, ready = false, pulling = false, pushing = false, snap = null, listeners = new Set();
 export const enabled = () => CLOUD && !!sb;
@@ -58,7 +66,8 @@ export async function devUnlock(a, b, c) { const r = await sb.rpc('dev_unlock', 
 const toApp = (r, prof) => ({ id: r.id, userId: r.user_id, userName: prof ? prof.name : '', userPhone: prof ? prof.phone : '', church: r.church, address: r.address, fathers: r.fathers, services: r.services, stage: r.stage, notes: r.notes, status: r.status, note: r.note, noVisit: r.no_visit, seenApproved: r.seen_approved, createdAt: Date.parse(r.created_at) });
 const toBooking = r => ({ id: r.id, appId: r.app_id, userId: r.user_id, date: r.day, time: r.slot, phone: r.phone, at: Date.parse(r.created_at) });
 
-export async function pull(fromPush) {
+export async function pull(fromPush, full) {
+  if (fromPush === 'full') { fromPush = false; full = true; }
   if (!sb || pulling || (pushing && !fromPush)) return false;
   const au = await sessionUser(); if (!au) return false;
   pulling = true;
@@ -84,13 +93,90 @@ export async function pull(fromPush) {
     const mine = bk.data.map(toBooking), have = new Set(mine.map(b => b.date + '|' + b.time));
     const others = (ts.data || []).filter(t => !have.has(t.day + '|' + t.slot)).map(t => ({ id: 'x' + t.day + t.slot, appId: '', userId: '', date: t.day, time: t.slot, phone: '', at: 0, other: true }));
     v.bookings = mine.concat(others);
+    const dv = DEV ? await isDeveloper() : false;
+    const okR = await pullRecords(d, full || !snap);
+    await pullMessages(d, profs, au.id);
+    await pullInvites(d);
     snap = take();
     DB.commit(true);
-    const sig = j([d.users.map(u => [u.id, u.name, u.banned]), d.applications, v.bookings, set]);
+    const sig = j([d.users.map(u => [u.id, u.name, u.banned]), d.applications, v.bookings, set, recSig(d), P.threads, d.invitations]);
     if (sig !== lastSig) { lastSig = sig; listeners.forEach(f => { try { f(); } catch (e) { /* ignore */ } }); }
     return true;
   } catch (e) { return false; } finally { pulling = false; }
 }
+
+
+/* ---------- service records (members, attendance, services, ...) ---------- */
+let sigN = 0;
+const recSig = d => { sigN = 0; return colsNow().map(c => { const a = arrOf(d, c); return a.length + ':' + (a.length ? a[a.length - 1].at || a[a.length - 1].createdAt || '' : ''); }).join('|'); };
+async function pullRecords(d, full) {
+  const cols = colsNow();
+  if (full) { lastRec = '1970-01-01T00:00:00Z'; REC.forEach(c => { if (c !== 'subs') d[c] = []; }); (d.platform = d.platform || {}).subs = []; }
+  let since = lastRec;
+  for (;;) {
+    const r = await sb.from('records').select('*').in('collection', cols).gt('updated_at', since).order('updated_at', { ascending: true }).limit(1000);
+    if (r.error) return false;
+    for (const row of r.data) {
+      if (!cols.includes(row.collection)) continue;
+      const a = arrOf(d, row.collection); const i = a.findIndex(x => keyOf(row.collection, x) === row.id);
+      if (row.deleted) { if (i >= 0) a.splice(i, 1); } else if (i >= 0) a[i] = row.data; else a.push(row.data);
+    }
+    if (r.data.length) lastRec = since = r.data[r.data.length - 1].updated_at;
+    if (r.data.length < 1000) break;
+  }
+  return true;
+}
+const recSnap = d => Object.fromEntries(colsNow().map(c => [c, Object.fromEntries(arrOf(d, c).map(it => [keyOf(c, it), j(it)]))]));
+async function pushRecords(d) {
+  const was = snap.recs || {}, errs = [];
+  for (const c of colsNow()) {
+    const cur = Object.fromEntries(arrOf(d, c).map(it => [keyOf(c, it), it])), old = was[c] || {}, rows = [];
+    for (const [k, it] of Object.entries(cur)) if (old[k] !== j(it)) rows.push({ collection: c, id: k, service_id: svcOf(c, it), data: it, deleted: false });
+    for (const k of Object.keys(old)) if (cur[k] === undefined) { let o = {}; try { o = JSON.parse(old[k]); } catch (e) { /* ignore */ } rows.push({ collection: c, id: k, service_id: svcOf(c, o), data: {}, deleted: true }); }
+    for (let i = 0; i < rows.length; i += 100) { const r = await sb.from('records').upsert(rows.slice(i, i + 100), { onConflict: 'collection,id' }); if (r.error) errs.push(r.error.message); }
+  }
+  return errs;
+}
+
+/* ---------- messages between a user and the developer ---------- */
+async function pullMessages(d, profs, myId) {
+  const r = await sb.from('dev_messages').select('*').order('created_at', { ascending: true }).limit(1000);
+  if (r.error) return;
+  const by = {};
+  for (const m of r.data) {
+    const t = by[m.thread_user] = by[m.thread_user] || { id: m.thread_user, userId: m.thread_user, userName: (profs[m.thread_user] || {}).name || '', phone: (profs[m.thread_user] || {}).phone || '', serviceName: '', messages: [], unreadDev: 0, unreadUser: 0 };
+    t.messages.push({ id: m.id, from: m.from_dev ? 'dev' : 'user', text: m.body, at: Date.parse(m.created_at) });
+    if (!m.from_dev) t.serviceName = m.service_name || t.serviceName;
+    if (!m.read_by_other) { if (m.from_dev) t.unreadUser++; else t.unreadDev++; }
+  }
+  ((d.platform = d.platform || {}).threads) = Object.values(by);
+}
+export async function sendMsg(threadUser, fromDev, text, serviceName) {
+  const r = await sb.from('dev_messages').insert({ thread_user: threadUser, from_dev: !!fromDev, body: String(text).slice(0, 1000), service_name: serviceName || '' });
+  if (r.error) throw Object.assign(new Error('تعذر إرسال الرسالة، حاول مرة أخرى'), { user: true });
+  await pull(true);
+}
+export async function markMsgsRead(threadUser, fromDev) {
+  await sb.from('dev_messages').update({ read_by_other: true }).eq('thread_user', threadUser).eq('from_dev', !!fromDev).eq('read_by_other', false);
+}
+
+/* ---------- invitations: one 6-character code, valid 5 minutes ---------- */
+async function pullInvites(d) {
+  const r = await sb.from('invitations').select('*').order('created_at', { ascending: false }).limit(200);
+  if (r.error) return;
+  d.invitations = r.data.map(i => ({ id: i.code, code: i.code, serviceId: i.service_id, role: i.role, label: i.label, phone: i.phone, classId: i.class_id, createdAt: Date.parse(i.created_at), expires: Date.parse(i.expires_at), status: i.revoked ? 'revoked' : i.used_at ? 'used' : 'pending' }));
+}
+export async function createInvite(sid, role, label, phone, classId) {
+  const r = await sb.rpc('create_invitation', { sid, p_role: role, p_label: label, p_phone: phone, p_class: classId });
+  if (r.error) throw Object.assign(new Error('تعذر إنشاء الدعوة، تأكد من صلاحيتك وحاول مرة أخرى'), { user: true });
+  await pull(); return r.data;
+}
+export async function redeemInvite(code) {
+  const r = await sb.rpc('redeem_invitation', { p_code: code });
+  if (r.error) throw Object.assign(new Error('تعذر الاتصال بالخادم'), { user: true });
+  return r.data;
+}
+export async function revokeInvite(code) { await sb.rpc('revoke_invitation', { p_code: code }); await pull(); }
 
 /* ---------- push: local changes -> server ---------- */
 function take() {
@@ -99,7 +185,8 @@ function take() {
     apps: Object.fromEntries((d.applications || []).map(a => [a.id, j([a.status, a.note || '', !!a.noVisit, !!a.seenApproved, a.church, a.address, a.fathers, a.services, a.stage, a.notes])])),
     books: Object.fromEntries((v.bookings || []).filter(b => !b.other).map(b => [b.id, j([b.appId, b.date, b.time, b.phone])])),
     set: Object.fromEntries(PUBLIC_KEYS.map(k => [k, j(P[k] === undefined ? null : P[k])]).concat([['visits', j({ open: v.open, window: v.window })]])),
-    users: Object.fromEntries((d.users || []).map(u => [u.id, j([u.name, !!u.banned])]))
+    users: Object.fromEntries((d.users || []).map(u => [u.id, j([u.name, !!u.banned])])),
+    recs: recSnap(d)
   };
 }
 export async function push() {
@@ -128,9 +215,10 @@ export async function push() {
       const was = JSON.parse(snap.users[u.id]); const row = { name: u.name }; if (dev && was[1] !== !!u.banned) row.banned = !!u.banned;
       tasks.push(sb.from('profiles').update(row).eq('id', u.id));
     }
-    if (!tasks.length) return;
+    const recErr = await pushRecords(d);
+    if (!tasks.length && j(snap.recs) === j(now.recs)) return;
     const res = await Promise.all(tasks);
-    const bad = res.find(r => r && r.error);
+    const bad = res.find(r => r && r.error) || (recErr.length && { error: { message: recErr[0] } });
     if (bad) { window.dispatchEvent(new CustomEvent('cloud-error', { detail: bad.error.message })); }
     await pull(true); // always end from the server's truth
   } catch (e) { window.dispatchEvent(new CustomEvent('cloud-error', { detail: String(e && e.message) })); }

@@ -56,9 +56,9 @@ export function register(reg, go) {
       const sid = ctx.service.id;
       const draw = () => {
         const list = S.listInvites(sid);
-        v.innerHTML = `<div class="row sb"><p class="sub">الدعوة صالحة 7 أيام ولمرة واحدة</p><button class="btn sm" data-new>${icon('plus', 16)} دعوة جديدة</button></div>
+        v.innerHTML = `<div class="row sb"><p class="sub">كود من 6 خانات، صالح 5 دقائق ولمرة واحدة</p><button class="btn sm" data-new>${icon('plus', 16)} دعوة جديدة</button></div>
           ${list.length ? `<div class="list">${list.map(i => { const [t, c] = ST[i.status]; return `<div class="mrow"><span class="cls-ic">${icon('mail', 20)}</span><span class="nm">${esc(i.label || S.ROLES[i.role])}<small>${S.ROLES[i.role]}${i.className ? ' • ' + esc(i.className) : ''} • ${fmtDate(new Date(i.createdAt).toISOString().slice(0, 10))}</small></span><span class="tag-pill ${c}">${t}</span>${i.status === 'pending' ? `<button class="ibtn" data-rv="${i.id}" aria-label="إلغاء الدعوة">${icon('x', 16)}</button>` : ''}</div>`; }).join('')}</div>`
-            : empty('لا توجد دعوات', 'اضغط «دعوة جديدة» لإنشاء كود وكلمة مرور مؤقتة لخادم جديد.', 'mail')}`;
+            : empty('لا توجد دعوات', 'اضغط «دعوة جديدة» لإنشاء كود من 6 خانات لخادم جديد.', 'mail')}`;
         $('[data-new]', v).onclick = create;
         $$('[data-rv]', v).forEach(b => b.onclick = async () => { if (!await confirmSheet({ title: 'إلغاء الدعوة', text: 'لن يستطيع المدعو الانضمام بها.', ok: 'إلغاء الدعوة', danger: true })) return; try { S.revokeInvite(sid, b.dataset.rv); draw(); } catch (e) { toast(e.message, 'bad'); } });
       };
@@ -76,11 +76,13 @@ export function register(reg, go) {
         $$('[data-role]', s.el).forEach(b => b.onclick = () => { role = b.dataset.role; $$('[data-role]', s.el).forEach(x => x.classList.toggle('on', x === b)); sync(); });
         $('form', s.el).onsubmit = e => { e.preventDefault(); const el = e.target.elements; guard($('form .btn[type=submit]', s.el), async () => {
           const r = await S.createInvite(sid, { role, label: role === 'servant' ? el.label.value : el.label2.value, phone: el.phone.value, classId: el.cid.value }); closeSheet();
-          const t = `كود الدعوة: ${r.code}\nكلمة المرور المؤقتة: ${r.temp}`;
-          const sh = sheet(`<h3>تم إنشاء الدعوة</h3><div class="notice">${icon('info', 18)}<span>كلمة المرور المؤقتة تظهر هنا مرة واحدة فقط. أرسلها للخادم الآن.</span></div>
-            <dl class="kv" style="margin:12px 0"><dt>الكود</dt><dd class="ltr" style="letter-spacing:.15em;font-size:1.2rem">${r.code}</dd><dt>كلمة المرور</dt><dd class="ltr" style="letter-spacing:.15em;font-size:1.2rem">${r.temp}</dd></dl>
-            <p class="sub" style="margin-bottom:12px">يسجّل الخادم حساباً، ثم يختار «لدي كود دعوة» ويكتب الاثنين.</p>
-            <button class="btn block" data-cp>${icon('link', 16)} نسخ الاثنين</button>`, { onClose: draw });
+          const t = `كود الدعوة في مخدومي: ${r.code}\nصالح 5 دقائق ولمرة واحدة.`;
+          const sh = sheet(`<h3>تم إنشاء الدعوة</h3>
+            <dl class="kv" style="margin:12px 0"><dt>الكود</dt><dd class="ltr" style="letter-spacing:.25em;font-size:1.6rem;font-weight:800">${r.code}</dd><dt>ينتهي بعد</dt><dd class="ltr" id="cd" style="font-size:1.1rem">05:00</dd></dl>
+            <p class="sub" style="margin-bottom:12px">يسجّل الخادم حساباً ثم يختار «لدي كود دعوة» ويكتب الكود فقط.</p>
+            <button class="btn block" data-cp>${icon('link', 16)} نسخ الكود</button>`, { onClose: () => { clearInterval(tm); draw(); } });
+          const tick = () => { const ms = Math.max(0, r.expires - Date.now()), el2 = $('#cd', sh.el); if (!el2) return clearInterval(tm); el2.textContent = String(Math.floor(ms / 60000)).padStart(2, '0') + ':' + String(Math.floor(ms % 60000 / 1000)).padStart(2, '0'); if (!ms) { el2.textContent = 'انتهت'; clearInterval(tm); } };
+          const tm = setInterval(tick, 1000); tick();
           $('[data-cp]', sh.el).onclick = () => copy(t); }); };
       };
       draw();
@@ -128,9 +130,9 @@ export function register(reg, go) {
   reg('join', {
     access: 'auth', title: 'لدي كود دعوة', back: true, backTo: 'choose-service',
     mount(v) {
-      v.innerHTML = `<form class="card form narrow" novalidate><h2>الانضمام لخدمة</h2><p class="sub">اكتب الكود وكلمة المرور المؤقتة اللي وصلتك من أمين الخدمة.</p>
-        ${field({ label: 'كود الدعوة', name: 'code', ltr: true, ic: 'link', ph: 'XXXXXXXX' })}${field({ label: 'كلمة المرور المؤقتة', name: 'temp', ltr: true, ic: 'lock', ph: 'XXXXXX' })}<button class="btn block" type="submit">انضمام</button></form>`;
-      $('form', v).onsubmit = e => { e.preventDefault(); const el = e.target.elements; guard($('form .btn', v), async () => { const s = await S.joinByInvite(el.code.value, el.temp.value); toast('تم الانضمام إلى ' + s.name, 'ok'); go('home'); }); };
+      v.innerHTML = `<form class="card form narrow" novalidate><h2>الانضمام لخدمة</h2><p class="sub">اكتب كود الدعوة (6 خانات) اللي وصلك من أمين الخدمة. الكود صالح 5 دقائق.</p>
+        ${field({ label: 'كود الدعوة', name: 'code', ltr: true, ic: 'link', ph: 'XXXXXX' })}<button class="btn block" type="submit">انضمام</button></form>`;
+      $('form', v).onsubmit = e => { e.preventDefault(); const el = e.target.elements; guard($('form .btn', v), async () => { const s = await S.joinByInvite(el.code.value); toast('تم الانضمام إلى ' + s.name, 'ok'); go('home'); }); };
     }
   });
 }

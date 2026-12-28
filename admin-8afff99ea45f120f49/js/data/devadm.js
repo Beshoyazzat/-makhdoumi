@@ -1,5 +1,6 @@
 // Developer-only data operations (developer build only). In the real system these run on the server behind RLS.
 import * as DB from './db.js';
+import * as Cloud from './cloud.js';
 import { fail } from './auth.js';
 import { plat } from './platform.js';
 import { DEV, DEV_PHONE } from '../config.js';
@@ -53,8 +54,10 @@ export function grant(serviceId, planId, days) {
 }
 export function revoke(subId) { const P = need(); P.subs = P.subs.filter(s => s.id !== subId); DB.commit(); }
 
-/* card modes: open | sub (needs a subscription) | maint (closed for everyone) */
-export function setCardMode(key, mode) { const P = need(); P.locks = P.locks.filter(k => k !== key); P.maint = P.maint.filter(k => k !== key); if (mode === 'sub') P.locks.push(key); if (mode === 'maint') P.maint.push(key); DB.commit(); }
+/* cards: subscription (locks) and maintenance (maint) are two independent switches; price is per card */
+export function setCardSub(key, on) { const P = need(); P.locks = P.locks.filter(k => k !== key); if (on) P.locks.push(key); DB.commit(); }
+export function setCardMaint(key, on) { const P = need(); P.maint = P.maint.filter(k => k !== key); if (on) P.maint.push(key); DB.commit(); }
+export function setCardPrice(key, price, period) { const P = need(); P.cardPrices = P.cardPrices || {}; const v = String(price || '').trim().slice(0, 30); if (!v) delete P.cardPrices[key]; else P.cardPrices[key] = { price: v, period: String(period || '').trim().slice(0, 20) }; DB.commit(); }
 
 /* ads */
 export async function saveAd({ id, title, text, kind, src, file, skippable, skipAfter, duration, active, maxViews, planId }) {
@@ -82,13 +85,15 @@ export function saveContacts({ whatsapp, phones, socials }) {
 }
 
 /* messages */
+const oops = e => window.dispatchEvent(new CustomEvent('cloud-error', { detail: e && e.message }));
 export const listThreads = () => clone(need().threads.sort((a, b) => (b.messages.at(-1) || {}).at - (a.messages.at(-1) || {}).at));
 export function reply(threadId, text) {
   const P = need(), t = P.threads.find(x => x.id === threadId); if (!t) throw fail('المحادثة غير موجودة');
   const s = String(text || '').trim().slice(0, 1000); if (s.length < 2) throw fail('اكتب الرد');
   t.messages.push({ from: 'dev', text: s, at: Date.now() }); t.unreadUser++; DB.commit();
+  if (Cloud.enabled()) Cloud.sendMsg(t.userId, true, s).catch(oops);
 }
-export function readThread(threadId) { const t = need().threads.find(x => x.id === threadId); if (t && t.unreadDev) { t.unreadDev = 0; DB.commit(); } }
+export function readThread(threadId) { const t = need().threads.find(x => x.id === threadId); if (t && t.unreadDev) { t.unreadDev = 0; DB.commit(); if (Cloud.enabled()) Cloud.markMsgsRead(t.userId, false).catch(oops); } }
 export function broadcast(text, target = 'all') { const P = need(); const s = String(text || '').trim().slice(0, 500); if (s.length < 3) throw fail('اكتب نص الإعلان'); P.broadcasts.push({ id: uid(), text: s, target, at: Date.now() }); DB.commit(); }
 export const listBroadcasts = () => clone(need().broadcasts.sort((a, b) => b.at - a.at));
 export function deleteBroadcast(id) { const P = need(); P.broadcasts = P.broadcasts.filter(b => b.id !== id); DB.commit(); }
@@ -98,7 +103,9 @@ export function sendToUser(userId, text) {
   const t = String(text || '').trim().slice(0, 1000); if (t.length < 2) throw fail('اكتب الرسالة');
   let th = P.threads.find(x => x.userId === userId);
   if (!th) { th = { id: uid(), userId, userName: u.name, phone: u.phone, messages: [], unreadDev: 0, unreadUser: 0 }; P.threads.push(th); }
-  th.messages.push({ from: 'dev', text: t, at: Date.now() }); th.unreadUser++; DB.commit(); return th.id;
+  th.messages.push({ from: 'dev', text: t, at: Date.now() }); th.unreadUser++; DB.commit();
+  if (Cloud.enabled()) Cloud.sendMsg(userId, true, t).catch(oops);
+  return th.id;
 }
 export function saveSettings({ aiFree, siteMaint, siteMsg }) {
   const P = need(); const n = Math.round(+aiFree); if (!(n >= 0 && n <= 100)) throw fail('عدد الرسائل المجانية من 0 إلى 100');

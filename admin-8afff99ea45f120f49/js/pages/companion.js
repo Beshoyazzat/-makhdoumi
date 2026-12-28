@@ -3,7 +3,7 @@ import { $, $$, esc, fmtTime } from '../core/util.js';
 import { icon } from '../core/icons.js';
 import { toast, confirmSheet, empty } from '../core/ui.js';
 import * as K from '../data/chats.js';
-import { ask } from '../core/ai.js';
+import { ask, available } from '../core/ai.js';
 import * as Pl from '../data/platform.js';
 import { paywall } from '../core/paywall.js';
 
@@ -15,6 +15,7 @@ export function register(reg, go) {
   reg('companion', {
     access: 'service', title: 'رفيقي في الخدمة', back: true, backTo: 'home',
     mount(v) {
+      if (!available()) { v.innerHTML = `<section class="card pf-hero" style="padding:22px;text-align:center"><span class="qic" style="background:rgba(255,255,255,.2);margin-inline:auto">${icon('bot', 28)}</span><h2 style="margin:8px 0 4px">أبونا</h2><p class="sub" style="margin:0">رفيقك في الخدمة قيد التجهيز، وسيكون متاحاً قريباً بإذن الله.</p></section>`; return; }
       const draw = () => {
         const list = K.listChats();
         v.innerHTML = `<section class="card pf-hero" style="padding:18px"><span class="qic" style="background:rgba(255,255,255,.2)">${icon('bot', 28)}</span><h2 style="margin:0">أبونا</h2><small style="color:#fff;opacity:.9">مرشدك الروحي في الكنيسة الأرثوذكسية. اسأل في أي وقت.</small>

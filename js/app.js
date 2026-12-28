@@ -202,3 +202,5 @@ async function onboard() {
     navigator.serviceWorker.register('sw.js').catch(() => { });
   }
 })();
+
+let _ce = 0; window.addEventListener('cloud-error', e => { if (Date.now() - _ce < 8000) return; _ce = Date.now(); toast('تعذر الحفظ على السيرفر، تأكد من الاتصال: ' + String((e && e.detail) || '').slice(0, 60), 'bad'); });

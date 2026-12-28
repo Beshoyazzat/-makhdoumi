@@ -1,12 +1,13 @@
 // Platform-wide settings the developer controls: plans, locked cards, ads, contact numbers, messages.
 // Users only READ these (plus send messages to the developer). Writes live in the developer build only.
 import * as DB from './db.js';
+import * as Cloud from './cloud.js';
 import { fail, me } from './auth.js';
 import { uid, clone } from '../core/util.js';
 
 export const plat = () => {
   const d = DB.get(); const P = (d.platform = d.platform || {});
-  for (const [k, v] of Object.entries({ plans: [], locks: [], maint: [], subs: [], ads: [], contacts: { whatsapp: '', phones: [], socials: [] }, threads: [], broadcasts: [], aiFree: 3, aiUsage: {}, adViews: {}, update: null, themes: [], maintWin: null, hiddenCards: [], visits: { from: '', to: '', times: ['10:00', '12:00', '14:00', '16:00'], offDays: [], bookings: [] }, site: { maint: false, msg: '' }, splash: { style: 'cine', logo: '', tagline: 'راعي الخدمة', verse: '«سَبِّحُوا الرَّبَّ، لأَنَّ التَّسْبِيحَ حَسَنٌ»' }, about: { title: '', text: '' } })) if (P[k] === undefined) P[k] = v;
+  for (const [k, v] of Object.entries({ plans: [], locks: [], maint: [], cardPrices: {}, subs: [], ads: [], contacts: { whatsapp: '', phones: [], socials: [] }, threads: [], broadcasts: [], aiFree: 3, aiUsage: {}, adViews: {}, update: null, themes: [], maintWin: null, hiddenCards: [], visits: { from: '', to: '', times: ['10:00', '12:00', '14:00', '16:00'], offDays: [], bookings: [] }, site: { maint: false, msg: '' }, splash: { style: 'cine', logo: '', tagline: 'راعي الخدمة', verse: '«سَبِّحُوا الرَّبَّ، لأَنَّ التَّسْبِيحَ حَسَنٌ»' }, about: { title: '', text: '' } })) if (P[k] === undefined) P[k] = v;
   return P;
 };
 
@@ -34,13 +35,15 @@ export function sendToDeveloper(text, serviceName = '') {
   const u = me(); let th = mine();
   if (!th) { th = { id: uid(), userId: u.id, userName: u.name, phone: u.phone, messages: [], unreadDev: 0, unreadUser: 0 }; plat().threads.push(th); }
   th.userName = u.name; th.serviceName = serviceName; th.messages.push({ from: 'user', text: t, at: Date.now() }); th.unreadDev++; DB.commit();
+  if (Cloud.enabled()) Cloud.sendMsg(u.id, false, t, serviceName).catch(e => window.dispatchEvent(new CustomEvent('cloud-error', { detail: e && e.message })));
 }
-export function markThreadReadByUser() { const t = mine(); if (t && t.unreadUser) { t.unreadUser = 0; DB.commit(); } }
+export function markThreadReadByUser() { const t = mine(); if (t && t.unreadUser) { t.unreadUser = 0; DB.commit(); if (Cloud.enabled()) Cloud.markMsgsRead(me().id, true).catch(() => {}); } }
 export const unreadFromDeveloper = () => { try { const t = mine(); const b = plat().broadcasts.length; return (t ? t.unreadUser : 0); } catch { return 0; } };
 export function myBroadcasts(sid) { return clone(plat().broadcasts.filter(b => b.target === 'all' || b.target === sid).sort((a, b) => b.at - a.at)); }
 
 /* ---- maintenance (card closed for everyone, even subscribers) ---- */
 export const isHiddenCard = key => plat().hiddenCards.includes(key);
+export const cardPrice = key => { const v = (plat().cardPrices || {})[key]; return v ? clone(v) : null; };
 export const isMaint = key => plat().maint.includes(key);
 export const siteMaint = () => clone(plat().site);
 
