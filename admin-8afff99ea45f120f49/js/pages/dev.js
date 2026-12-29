@@ -30,15 +30,27 @@ export function register(reg, go) {
       if (ctx.user.phone !== DEV_PHONE) { go('home'); return; }
       const o = X.overview(), ms = X.maintState();
       const mbanner = (ms.over || ms.soon) ? `<button class="dv-alert" data-g="dev-maint">${icon('clock', 18)}<span>${ms.over ? 'انتهت مدة الصيانة المتوقعة. مدّدها أو أنهِها' : 'ستنتهي الصيانة خلال ' + Pl.fmtLeft(ms.left)}</span>${icon('left', 14)}</button>` : '';
-      v.innerHTML = `<header class="dv-hdr">${def.sub ? `<button class="dv-b" data-back aria-label="رجوع">${icon('arrowr', 18)}</button>` : `<span class="dv-logo">${icon('shield', 20)}</span>`}
-        <div class="dv-t"><b>${esc(def.title)}</b><small>نظام المطور</small></div>
-        <button class="dv-pvl" data-g="dev-preview">${icon('eye', 11)} معاينة المستخدم</button></header>
-        ${mbanner}<div class="dv-body" id="pane"></div>
-        <nav class="dv-nav" aria-label="تنقل المطور">${NAV.map(([k, ic, t]) => `<button class="${def.nav === k ? 'on' : ''}" data-n="${k}">${icon(ic, 21)}<span>${t}</span>${k === 'dev-inbox' && o.unread ? `<i class="dv-dot">${o.unread}</i>` : ''}</button>`).join('')}</nav>`;
+      const navBtns = (cls) => NAV.map(([k, ic, t]) => `<button class="${def.nav === k ? 'on' : ''}" data-n="${k}">${icon(ic, cls ? 19 : 21)}<span>${t}</span>${k === 'dev-inbox' && o.unread ? `<i class="dv-dot">${o.unread}</i>` : ''}</button>`).join('');
+      v.innerHTML = `<div class="dv-shell">
+        <aside class="dv-side" aria-label="القائمة الرئيسية"><div class="dv-brand"><span class="dv-logo">${icon('shield', 22)}</span><div><b>مخدومي</b><small>نظام المطور</small></div></div>
+          <nav class="dv-sidenav">${navBtns(true)}</nav>
+          <div class="dv-sidefoot"><button class="dv-sb" data-g="dev-preview">${icon('eye', 17)}<span>معاينة المستخدم</span></button><button class="dv-sb out" data-out>${icon('out', 17)}<span>تسجيل الخروج</span></button></div></aside>
+        <div class="dv-content">
+          <header class="dv-hdr">${def.sub ? `<button class="dv-b" data-back aria-label="رجوع">${icon('arrowr', 18)}</button>` : `<span class="dv-logo">${icon('shield', 20)}</span>`}
+            <div class="dv-t"><b>${esc(def.title)}</b><small>نظام المطور</small></div>
+            <button class="dv-pvl" data-g="dev-preview">${icon('eye', 11)} معاينة المستخدم</button></header>
+          <div class="dv-top">${def.sub ? `<button class="dv-b" data-back aria-label="رجوع">${icon('arrowr', 18)}</button>` : ''}
+            <div class="dv-ttl"><h1>${esc(def.title)}</h1><small>${esc(def.desc || 'نظام المطور')}</small></div>
+            <form class="dv-gsearch" role="search">${icon('search', 16)}<input type="search" placeholder="ابحث عن مستخدم أو خدمة…" aria-label="بحث" value="${esc(q)}"></form>
+            <button class="dv-bell" data-g="dev-inbox" aria-label="الرسائل">${icon('msg', 19)}${o.unread ? `<i class="dv-dot">${o.unread}</i>` : ''}</button></div>
+          ${mbanner}<div class="dv-body" id="pane"></div></div>
+        <nav class="dv-nav" aria-label="تنقل المطور">${navBtns(false)}</nav></div>`;
+      $('.dv-gsearch', v).onsubmit = e => { e.preventDefault(); q = $('input', e.target).value.trim(); go('dev-clients'); };
+      const lo = $('[data-out]', v); if (lo) lo.onclick = () => { Auth.logout(); location.hash = 'login'; };
       $$('[data-n]', v).forEach(b => b.onclick = () => go(b.dataset.n));
       $$('[data-g]', v).forEach(b => b.onclick = () => go(b.dataset.g));
       const bk = $('[data-back]', v); if (bk) bk.onclick = () => go(def.backTo);
-      const on = $('.dv-nav .on', v); if (on) on.scrollIntoView({ inline: 'center', block: 'nearest' });
+      const on = $('.dv-nav .on', v); /* bottom bar */ if (on) on.scrollIntoView({ inline: 'center', block: 'nearest' });
       def.draw($('#pane', v), ctx);
     }
   });
@@ -77,15 +89,36 @@ export function register(reg, go) {
   const sw = (on, attr) => `<label class="dv-sw"><input type="checkbox" ${attr} ${on ? 'checked' : ''}><i></i></label>`;
 
   /* ================= dashboard ================= */
-  page('dev', { title: 'الإحصائيات', nav: 'dev', draw(p) {
-    const o = X.overview();
-    const grp = (t, items) => `<div class="dv-big-g"><h3>${t}</h3><div class="dv-stats col">${items.join('')}</div></div>`;
-    p.innerHTML = `<div class="dv-card dv-big">
-      ${grp('المستخدمون', [stat(o.users, 'إجمالي', 'users'), stat(o.newUsers, 'جدد هذا الأسبوع', 'userplus'), stat(o.banned, 'موقوفون', 'lock', o.banned ? 'bad' : '')])}
-      ${grp('الخدمات', [stat(o.services, 'خدمة', 'church'), stat(o.members, 'مخدوم', 'cap'), stat(o.suspended, 'موقوفة', 'lock', o.suspended ? 'bad' : '')])}
-      ${grp('الاشتراكات', [stat(o.subs, 'اشتراك فعّال', 'gem', 'good'), stat(o.plans, 'باقة', 'gem'), stat(o.expiring, 'ينتهي قريباً', 'clock', o.expiring ? 'warn' : '')])}
-      ${grp('تقديم الكنائس', [stat(o.apps, 'طلب', 'church'), stat(o.newApps, 'قيد المراجعة', 'inbox', o.newApps ? 'warn' : ''), stat(o.upcoming, 'زيارة قادمة', 'clock')])}
-      ${grp('الاستخدام', [stat(o.ads, 'إعلان', 'image'), stat(o.unread, 'رسالة جديدة', 'msg', o.unread ? 'warn' : ''), stat(o.aiUsed, 'رسالة لرفيقي', 'bot')])}</div>`;
+  page('dev', { title: 'لوحة التحكم', desc: 'نظرة عامة على النظام وإحصائياته', nav: 'dev', draw(p) {
+    const o = X.overview(), ms = X.maintState();
+    const hero = (g, ic, tone, n, t, sub) => `<button class="dv-hero ${tone}" data-g="${g}"><span class="dv-hi">${icon(ic, 24)}</span><span class="dv-hn"><small>${t}</small><b>${n}</b><em>${sub}</em></span></button>`;
+    const att = (g, ic, tone, n, t, sub, btn) => `<div class="dv-att ${n ? 'hot' : ''}"><span class="dv-ic ${tone}">${icon(ic, 19)}</span><span class="t">${t}<small>${sub}</small></span><b>${n}</b><button class="dv-btn sm ghost" data-g="${g}">${btn}</button></div>`;
+    const pct = o.services ? Math.round(Math.min(o.subs, o.services) / o.services * 100) : 0;
+    const kv = (t, n, tone = '') => `<div class="dv-kvr ${tone}"><span>${t}</span><b>${n}</b></div>`;
+    p.innerHTML = `<div class="dv-herogrid">
+        ${hero('dev-clients', 'users', 'blue', o.users, 'إجمالي المستخدمين', o.newUsers + ' جديد هذا الأسبوع')}
+        ${hero('dev-clients', 'church', 'violet', o.services, 'الخدمات', o.members + ' مخدوم')}
+        ${hero('dev-subs', 'gem', 'green', o.subs, 'الاشتراكات الفعّالة', o.expiring ? o.expiring + ' ينتهي قريباً' : o.plans + ' باقة')}
+        ${hero('dev-apps', 'inbox', 'orange', o.apps, 'طلبات تقديم الكنائس', o.newApps + ' قيد المراجعة')}</div>
+      <div class="dv-panel dv-attn"><h2>${icon('inbox', 18)} يحتاج انتباهك</h2>
+        ${att('dev-apps', 'inbox', '', o.newApps, 'طلبات المراجعة', 'طلبات تقديم تنتظر قرارك', 'عرض الطلبات')}
+        ${att('dev-inbox', 'msg', '', o.unread, 'رسائل جديدة', 'رسائل من المستخدمين', 'عرض الرسائل')}
+        ${att('dev-visits', 'clock', '', o.upcoming, 'زيارات قادمة', 'مواعيد محجوزة', 'المواعيد')}
+        ${att('dev-subs', 'gem', '', o.expiring, 'اشتراكات تنتهي قريباً', 'تحتاج تجديداً', 'الاشتراكات')}</div>
+      <div class="dv-panel"><h2>${icon('chart', 18)} ملخص النظام</h2>
+        <div class="dv-ring" style="--p:${pct}"><span><b>${pct}%</b><small>خدمات مشتركة</small></span></div>
+        ${kv('مستخدمون موقوفون', o.banned, o.banned ? 'bad' : '')}${kv('خدمات موقوفة', o.suspended, o.suspended ? 'bad' : '')}${kv('فصول', o.classes)}${kv('إعلانات', o.ads)}${kv('رسائل لرفيقي', o.aiUsed)}</div>
+      <div class="dv-panel dv-maintp ${ms.on ? 'on' : 'ok'}"><h2>${icon('gear', 18)} حالة الصيانة</h2>
+        <div class="dv-okmark">${icon(ms.on ? 'gear' : 'check', 26)}</div>
+        <b>${ms.on ? (ms.site ? 'الموقع كله في الصيانة' : ms.cards.length + ' كارت في الصيانة') : 'النظام يعمل بشكل طبيعي'}</b>
+        <button class="dv-btn sm ghost" data-g="dev-maint">إدارة الصيانة</button></div>
+      <div class="dv-panel dv-quick"><h2>${icon('sliders', 18)} إجراءات سريعة</h2><div class="dv-qa">
+        <button class="dv-btn" data-g="dev-plan">${icon('plus', 16)} باقة جديدة</button>
+        <button class="dv-btn ghost" data-g="dev-inbox">${icon('msg', 16)} إرسال رسالة</button>
+        <button class="dv-btn ghost" data-g="dev-ad">${icon('image', 16)} إعلان جديد</button>
+        <button class="dv-btn ghost" data-g="dev-locks">${icon('lock', 16)} الكروت والأسعار</button>
+        <button class="dv-btn ghost" data-g="dev-preview">${icon('eye', 16)} عرض الموقع</button></div></div>`;
+    $$('[data-g]', p).forEach(b => b.onclick = () => { if (b.dataset.g === 'dev-plan' || b.dataset.g === 'dev-ad') sel = null; go(b.dataset.g); });
   } });
 
   /* ================= clients ================= */

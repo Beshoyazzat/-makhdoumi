@@ -152,7 +152,7 @@ export function maintState() { const P = need(), on = P.maint.length > 0 || P.si
 
 export function saveSplash({ style, logo, tagline, verse }) { const P = need(); P.splash = { style: ['cine', 'simple', 'none'].includes(style) ? style : 'cine', logo: logo || '', tagline: String(tagline || '').trim().slice(0, 40), verse: String(verse || '').trim().slice(0, 120) }; DB.commit(); }
 export function saveAbout({ title, text }) { const P = need(); P.about = { title: String(title || '').trim().slice(0, 40), text: String(text || '').trim().slice(0, 800) }; DB.commit(); }
-export function setMaint(key, on) { const P = need(); P.maint = P.maint.filter(k => k !== key); if (on) { P.maint.push(key); P.locks = P.locks.filter(k => k !== key); } DB.commit(); }
+export function setMaint(key, on) { const P = need(); P.maint = P.maint.filter(k => k !== key); if (on) P.maint.push(key); DB.commit(); }
 export function setCardHidden(key, hide) { const P = need(); P.hiddenCards = (P.hiddenCards || []).filter(k => k !== key); if (hide) P.hiddenCards.push(key); DB.commit(); }
 
 /* ---- church applications and visit slots ---- */

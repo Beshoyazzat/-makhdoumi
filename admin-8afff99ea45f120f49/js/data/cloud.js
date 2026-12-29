@@ -195,7 +195,7 @@ export async function push() {
   if (pushing) { pushing = 'again'; return; }
   pushing = true;
   try {
-    const au = await sessionUser(); if (!au) return;
+    const au = await sessionUser(); if (!au || !snap) return;
     const d = DB.get(), now = take(), P = d.platform || {}, v = P.visits || {}, tasks = [];
     const dev = await isDeveloper();
     for (const a of d.applications || []) {
