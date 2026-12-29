@@ -19,28 +19,23 @@ export function register(reg, go) {
     access: 'auth', title: 'حسابي', back: true, backTo: 'home',
     mount(v, ctx) {
       const u = ctx.user, s = ctx.service;
-      v.innerHTML = `<div class="col" style="gap:16px">
-        <div class="card hero"><span class="avatar">${u.photo ? `<img src="${u.photo}" alt="">` : initial(u.name)}</span><div class="who"><b>${esc(u.name)}</b><small dir="ltr" style="color:var(--muted)">${esc(u.phone)}</small>${s ? `<br><small style="color:var(--muted)">${esc(s.name)} • ${Svc.ROLES[ctx.role]}</small>` : ''}</div></div>
-        <div class="group">
-          ${row('user', 'violet', 'البيانات الشخصية', 'الاسم والصورة والبريد', 'data-go="acc-profile"')}
-          ${s ? row('church', 'green', 'بيانات الخدمة', esc(s.name), 'data-go="acc-service"') : ''}
-          ${row('phone', 'orange', 'الأجهزة المرتبطة', 'الجلسات النشطة على حسابك', 'data-go="acc-devices"')}
-        </div>
-        <div class="group">
-          ${row('palette', 'violet', 'المظهر والنظام', 'الوضع والخط والخلفية والأحجام', 'data-go="acc-theme"')}
-          ${row('bell', 'orange', 'الإشعارات والصوت', '', 'data-go="acc-notif"')}
-          ${row('lang', 'green', 'اللغة', 'العربية', 'data-go="acc-lang"')}
-        </div>
-        <div class="group">
-          ${row('gem', 'violet', 'الاشتراكات', Pl.activeSubs(s ? s.id : '').length ? 'اشتراك فعّال' : 'الباقات والمزايا', 'data-go="acc-subs"')}
-          ${row('bot', 'green', 'رفيقي في الخدمة', 'أبونا المرشد الروحي', 'data-go="companion"')}
-        </div>
-        <div class="group">
-          ${row('msg', 'orange', 'مساعدة وملاحظات', 'أرسل فكرة أو بلّغ عن مشكلة', 'data-go="acc-help"')}
-          ${row('phonecall', 'green', 'تواصل معنا', 'أرقام وروابط التواصل', 'data-go="acc-contact"')}
-          ${row('info', 'gray', 'عن التطبيق', '', 'data-go="acc-about"')}
-        </div>
-        <button class="btn danger block" data-out>${icon('out', 18)} تسجيل الخروج</button></div>`;
+      const inf = (ic, label, val) => `<div class="info"><span class="ic-chip">${icon(ic, 18)}</span><div><small>${label}</small><b>${val}</b></div></div>`;
+      const tile = (ic, color, t, sm, go2) => `<button class="nv-tile" data-go="${go2}"><span class="ico ${color}">${icon(ic, 21)}</span><b>${t}</b>${sm ? `<small>${sm}</small>` : ''}</button>`;
+      const hasSub = s && Pl.activeSubs(s.id).length;
+      v.innerHTML = `<div class="nv-page"><div class="nv-grid2">
+        <section class="card nv-card"><h2><span class="ico violet">${icon('user', 18)}</span> بيانات الحساب</h2>
+          <div class="nv-me"><span class="avatar xl">${u.photo ? `<img src="${u.photo}" alt="">` : initial(u.name)}</span><div><b>${esc(u.name)}</b>${hasSub ? '<span class="nv-gold">' + icon('gem', 13) + ' مشترك</span>' : ''}</div></div>
+          <div class="nv-info">${inf('phone', 'رقم الهاتف', `<span dir="ltr">${esc(u.phone)}</span>`)}${inf('mail', 'البريد الإلكتروني', u.email ? `<span dir="ltr">${esc(u.email)}</span>` : 'غير مضاف')}</div>
+          <button class="btn block" data-go="acc-profile">${icon('edit', 18)} تعديل البيانات</button></section>
+        ${s ? `<section class="card nv-card"><h2><span class="ico green">${icon('church', 18)}</span> بيانات الخدمة</h2><div class="nv-info two">
+          ${inf('church', 'اسم الخدمة', esc(s.name))}${inf('pin', 'اسم الكنيسة', esc(s.church))}${inf('cap', 'المرحلة', esc(s.stage))}${inf('clock', 'أيام الخدمة', esc((s.days || []).join('، ') || '—'))}${inf('shield', 'دورك', Svc.ROLES[ctx.role])}${inf('cake', 'تاريخ إنشاء الحساب', fmtDate(new Date(u.createdAt || s.createdAt).toISOString().slice(0, 10)))}</div>
+          <button class="btn glass block" data-go="acc-service">${icon('sliders', 18)} تفاصيل الخدمة</button></section>` : ''}
+        <section class="card nv-card nv-wide"><h2><span class="ico orange">${icon('gear', 18)}</span> إعدادات الحساب</h2><div class="nv-tiles">
+          ${tile('lock', 'violet', 'كلمة المرور', 'تغيير كلمة المرور', 'acc-password')}${tile('camera', 'orange', 'الصورة الشخصية', 'تغيير الصورة', 'acc-profile')}${tile('lang', 'green', 'اللغة', 'العربية', 'acc-lang')}
+          ${tile('palette', 'violet', 'المظهر', 'الوضع والخط والخلفية', 'acc-theme')}${tile('bell', 'orange', 'الإشعارات', 'الصوت والتنبيهات', 'acc-notif')}${tile('phone', 'green', 'الأجهزة', 'الجلسات النشطة', 'acc-devices')}
+          ${tile('gem', 'violet', 'الاشتراكات', hasSub ? 'اشتراك فعّال' : 'الباقات والمزايا', 'acc-subs')}${tile('bot', 'green', 'رفيقي', 'المرشد الروحي', 'companion')}${tile('msg', 'orange', 'مساعدة', 'أرسل فكرة أو مشكلة', 'acc-help')}
+          ${tile('phonecall', 'green', 'تواصل معنا', 'أرقام وروابط', 'acc-contact')}${tile('info', 'gray', 'عن التطبيق', '', 'acc-about')}</div></section></div>
+        <button class="btn danger block nv-out" data-out>${icon('out', 18)} تسجيل الخروج</button></div>`;
       $$('[data-go]', v).forEach(b => b.onclick = () => go(b.dataset.go));
       $$('[data-soon]', v).forEach(b => b.onclick = () => { const [t, x] = b.dataset.soon.split('|'); infoSheet(t, x); });
       $('[data-out]', v).onclick = async () => { if (await confirmSheet({ title: 'تسجيل الخروج', text: 'هل تريد تسجيل الخروج من هذا الجهاز؟', ok: 'خروج', danger: true })) { Auth.logout(); go('login'); } };
@@ -56,14 +51,20 @@ export function register(reg, go) {
         ${field({ label: 'الاسم', name: 'name', value: u.name, ic: 'user' })}
         <div class="fld"><label>رقم الهاتف</label><div class="inp">${icon('phone', 18)}<input dir="ltr" value="${esc(u.phone)}" disabled></div><span class="hint">لا يمكن تغيير رقم الهاتف لأنه معرّف الحساب</span></div>
         <div class="fld"><label>البريد الإلكتروني</label><div class="inp">${icon('mail', 18)}<input dir="ltr" value="${esc(u.email || 'غير مضاف')}" disabled></div><span class="hint">لا يمكن تغيير البريد لأنه معرّف الحساب</span></div>
-        <button class="btn block" type="submit">حفظ</button></form>
-        <form class="card form" id="pw" novalidate style="max-width:560px;margin:14px auto 0"><h3>تغيير كلمة المرور</h3>
-        ${field({ label: 'الحالية', name: 'o', type: 'password', ac: 'current-password', ic: 'lock' })}${field({ label: 'الجديدة', name: 'n', type: 'password', ac: 'new-password', ic: 'lock' })}${field({ label: 'تأكيد الجديدة', name: 'c', type: 'password', ac: 'new-password', ic: 'lock' })}
-        <button class="btn glass block" type="submit">تغيير كلمة المرور</button></form>`;
-      bindForm($('form', v)); bindForm($('#pw', v));
+        <button class="btn block" type="submit">حفظ</button></form>`;
+      bindForm($('form', v));
       $('#pf', v).onchange = async e => { const f = e.target.files[0]; if (!f) return; try { photo = await resizeImage(f, 320); $('#ph', v).innerHTML = `<img src="${photo}" alt="">`; } catch { toast('تعذر قراءة الصورة', 'bad'); } };
       const rm = $('[data-rm]', v); if (rm) rm.onclick = () => { photo = null; $('#ph', v).textContent = u.name.trim().charAt(0); };
       $('form', v).onsubmit = e => { e.preventDefault(); const d = e.target.elements; guard($('.btn', e.target), async () => { await Auth.updateProfile({ name: d.name.value, ...(photo !== undefined ? { photo } : {}) }); toast('تم الحفظ', 'ok'); go('account'); }); };
+    }
+  });
+
+  reg('acc-password', { ...sub, title: 'كلمة المرور',
+    mount(v) {
+      v.innerHTML = `        <form class="card form" id="pw" novalidate style="max-width:560px;margin-inline:auto"><h3>تغيير كلمة المرور</h3>
+        ${field({ label: 'الحالية', name: 'o', type: 'password', ac: 'current-password', ic: 'lock' })}${field({ label: 'الجديدة', name: 'n', type: 'password', ac: 'new-password', ic: 'lock' })}${field({ label: 'تأكيد الجديدة', name: 'c', type: 'password', ac: 'new-password', ic: 'lock' })}
+        <button class="btn glass block" type="submit">تغيير كلمة المرور</button></form>`;
+      bindForm($('#pw', v));
       $('#pw', v).onsubmit = e => { e.preventDefault(); const d = e.target.elements; guard($('.btn', e.target), async () => { await Auth.changePassword(d.o.value, d.n.value, d.c.value); e.target.reset(); toast('تم تغيير كلمة المرور', 'ok'); }); };
     }
   });
@@ -101,7 +102,7 @@ export function register(reg, go) {
         const p = Auth.validate().user.prefs;
         const seg = (name, opts) => `<div class="chips">${opts.map(([k, t]) => `<button class="chipb ${p[name] === k ? 'on' : ''}" data-set="${name}:${k}">${t}</button>`).join('')}</div>`;
         v.innerHTML = `<div class="col narrow" style="gap:16px">
-          <div class="card preview"><span class="logo">${icon('lyre', 24)}</span><div class="grow"><b>معاينة مباشرة</b><br><small>أي تغيير يظهر فوراً في كل التطبيق</small></div><button class="btn sm" type="button" tabindex="-1">زر</button></div>
+          <div class="card preview"><span class="logo">${'<img src="icons/logo.png" alt="مخدومي">'}</span><div class="grow"><b>معاينة مباشرة</b><br><small>أي تغيير يظهر فوراً في كل التطبيق</small></div><button class="btn sm" type="button" tabindex="-1">زر</button></div>
           <div class="card sect-card"><h2>الوضع</h2>${seg('theme', [['system', 'حسب الجهاز'], ['light', 'فاتح'], ['dark', 'داكن']])}</div>
           <div class="card sect-card"><h2>ثيم التطبيق (الألوان)</h2><div class="skin-grid">${SKINS.map(([k, t, a, b]) => `<button class="skin ${p.skin === k ? 'on' : ''}" data-set="skin:${k}"><i style="background:linear-gradient(135deg,${a},${b})"></i>${t}</button>`).join('')}</div></div>
           <div class="card sect-card"><h2>شكل الأسطح</h2><div class="skin-grid">${STYLES.map(([k, t, d]) => `<button class="skin ${p.style === k ? 'on' : ''}" data-set="style:${k}"><span class="style-prev" data-sty="${k}"><b></b><b></b><b></b></span>${t}<small style="font-weight:500">${d}</small></button>`).join('')}</div></div>
@@ -114,7 +115,7 @@ export function register(reg, go) {
         $$('[data-set]', v).forEach(b => b.onclick = () => { const [k, val] = b.dataset.set.split(':'); const np = Auth.setPrefs({ [k]: val }); applyPrefs(np); draw(); });
         $('#bgf', v).onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const img = await resizeImage(f, 1000, false, 0.7); applyPrefs(Auth.setPrefs({ bgImage: img, bg: 'custom' })); draw(); } catch { toast('تعذر قراءة الصورة', 'bad'); } };
         const r = $('[data-rmbg]', v); if (r) r.onclick = () => { applyPrefs(Auth.setPrefs({ bgImage: null, bg: 'none' })); draw(); };
-        $('[data-reset]', v).onclick = () => { applyPrefs(Auth.setPrefs({ theme: 'system', skin: 'blue', style: 'glass', density: 'comfy', cardScale: 'md', iconScale: 'md', font: 'Cairo', bg: 'none', bgImage: null })); toast('تمت إعادة الإعدادات', 'ok'); draw(); };
+        $('[data-reset]', v).onclick = () => { applyPrefs(Auth.setPrefs({ theme: 'dark', skin: 'blue', style: 'glass', density: 'comfy', cardScale: 'md', iconScale: 'md', font: 'Cairo', bg: 'none', bgImage: null })); toast('تمت إعادة الإعدادات', 'ok'); draw(); };
       };
       draw();
     }
@@ -148,16 +149,6 @@ export function register(reg, go) {
     }
   });
 
-  reg('acc-subs', { ...sub, title: 'الاشتراكات',
-    mount(v, ctx) {
-      const subs = Pl.activeSubs(ctx.service.id), plans = Pl.listPlans(), c = Pl.getContacts();
-      v.innerHTML = `<div class="col narrow" style="gap:14px">
-        <section class="card sect-card"><h2>اشتراك الخدمة</h2>${subs.length ? subs.map(x => `<div class="mrow"><span class="cls-ic">${icon('gem', 20)}</span><span class="nm">${esc(x.plan.name)}<small>ينتهي ${fmtDate(new Date(x.until).toISOString().slice(0, 10))}</small></span><span class="tag-pill green">فعّال</span></div>`).join('') : '<p class="sub">لا يوجد اشتراك فعّال لهذه الخدمة.</p>'}</section>
-        <section class="card sect-card"><h2>الباقات المتاحة</h2>${planCards(plans, { serviceName: ctx.service.name })}</section>
-        ${c.whatsapp ? `<a class="btn green block" target="_blank" rel="noopener" href="${Pl.waLink(c.whatsapp, 'السلام عليكم، أريد الاشتراك في خدمة ' + ctx.service.name)}">${icon('msg', 18)} اشترك عبر واتساب</a><p class="hint" style="text-align:center">رقم الاشتراك: <span dir="ltr">${esc(c.whatsapp)}</span></p>` : ''}</div>`;
-    }
-  });
-
   reg('acc-contact', { ...sub, title: 'تواصل معنا',
     mount(v) {
       const c = Pl.getContacts();
@@ -173,7 +164,7 @@ export function register(reg, go) {
   reg('acc-about', { ...sub, title: 'عن التطبيق',
     mount(v) {
       const A = Pl.getAbout(), lg = Pl.siteLogo();
-      v.innerHTML = `<div class="card col center" style="max-width:560px;margin-inline:auto;align-items:center;text-align:center"><span class="logo ${lg ? 'img' : ''}" style="width:84px;height:84px;border-radius:24px">${lg ? `<img src="${lg}" alt="">` : icon('lyre', 38)}</span><h2>${esc(A.title || 'مخدومي')}</h2><p style="color:var(--muted);white-space:pre-wrap;line-height:1.9">${esc(A.text || 'مخدومي: نظام لإدارة خدمات الكنيسة من الفصول والمخدومين إلى الحضور والمتابعة.')}</p></div>`;
+      v.innerHTML = `<div class="card col center" style="max-width:560px;margin-inline:auto;align-items:center;text-align:center"><span class="logo ${lg ? 'img' : ''}" style="width:84px;height:84px;border-radius:24px">${lg ? `<img src="${lg}" alt="">` : '<img src="icons/logo.png" alt="مخدومي">'}</span><h2>${esc(A.title || 'مخدومي')}</h2><p style="color:var(--muted);white-space:pre-wrap;line-height:1.9">${esc(A.text || 'مخدومي: نظام لإدارة خدمات الكنيسة من الفصول والمخدومين إلى الحضور والمتابعة.')}</p></div>`;
     }
   });
 }

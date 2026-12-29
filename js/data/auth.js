@@ -5,7 +5,7 @@ import { uid, vPhone, vEmail, vName, vPass, makePass, checkPass, clone } from '.
 
 export const fail = (m, extra) => Object.assign(new Error(m), { user: true }, extra);
 const D = () => DB.get();
-const DEFAULT_PREFS = { theme: 'system', skin: 'blue', style: 'glass', density: 'comfy', mode: 'grid', cardScale: 'md', iconScale: 'md', font: 'Cairo', bg: 'none', notif: true, sound: true, scanSound: true, serviceId: null };
+const DEFAULT_PREFS = { theme: 'dark', skin: 'blue', style: 'glass', density: 'comfy', mode: 'grid', cardScale: 'md', iconScale: 'md', font: 'Cairo', bg: 'none', notif: true, sound: true, scanSound: true, serviceId: null };
 
 export const publicUser = u => u && ({ id: u.id, name: u.name, phone: u.phone, email: u.email, photo: u.photo || null, createdAt: u.createdAt, prefs: { ...DEFAULT_PREFS, ...(u.prefs || {}) } });
 

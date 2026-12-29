@@ -5,7 +5,7 @@ import { field, bindForm, guard, toast } from '../core/ui.js';
 import * as Auth from '../data/auth.js';
 import * as Pl from '../data/platform.js';
 
-const brand = (sub) => { const lg = Pl.siteLogo(); return `<div class="brand"><span class="logo ${lg ? 'img' : ''}">${lg ? `<img src="${lg}" alt="">` : icon('lyre', 38)}</span><h1>مخدومي</h1><p style="color:var(--muted)">${sub}</p></div>`; };
+const brand = (sub) => { const lg = Pl.siteLogo(); return `<div class="brand"><span class="logo ${lg ? 'img' : ''}">${lg ? `<img src="${lg}" alt="">` : '<img src="icons/logo.png" alt="مخدومي">'}</span><h1>مخدومي</h1><p style="color:var(--muted)">${sub}</p></div>`; };
 
 export function register(reg, go) {
   reg('splash', {
@@ -15,7 +15,7 @@ export function register(reg, go) {
       const S = Pl.getSplash(), next = () => { if (['', '#splash'].includes(location.hash)) go(Auth.validate().user ? 'home' : 'login'); };
       if (S.style === 'none') return next();
       const cin = document.createElement('div'); cin.className = 'cine ' + (S.style === 'simple' ? 'simple' : '');
-      const mark = S.logo ? `<span class="logo img"><img src="${S.logo}" alt=""></span>` : `<span class="logo">${icon('lyre', 60)}</span>`;
+      const mark = S.logo ? `<span class="logo img"><img src="${S.logo}" alt=""></span>` : `<span class="logo">${'<img src="icons/logo.png" alt="مخدومي">'}</span>`;
       cin.innerHTML = S.style === 'simple' ? `<div style="position:relative">${mark}<h1>مخدومي</h1>${S.tagline ? `<p>${esc(S.tagline)}</p>` : ''}</div>` : `<div class="rays"></div><div class="stars"></div><div class="glow"></div><div style="position:relative">${mark}<h1>مخدومي</h1>${S.tagline ? `<p>${esc(S.tagline)}</p>` : ''}</div>${S.verse ? `<div class="verse">${esc(S.verse)}</div>` : ''}<button class="skip" data-skip>تخطي</button>`; document.body.appendChild(cin);
       const first = !sessionStorage.getItem('cine');
       const done = () => { try { sessionStorage.setItem('cine', '1'); } catch { /* ignore */ } cin.classList.add('out'); setTimeout(() => { cin.remove(); if (['', '#splash'].includes(location.hash)) go(Auth.validate().user ? 'home' : 'login'); }, 450); };

@@ -7,7 +7,7 @@ import * as Cm from '../data/comms.js';
 import * as P from '../data/people.js';
 import * as A from '../data/attendance.js';
 
-let selected = null, filterClass = '', query = '';
+let selected = null, filterClass = '', query = '', viewMode = 'cards';
 const REQ = '<i class="req" aria-hidden="true">*</i>';
 const avatar = (m, cls = '') => `<span class="avatar ${cls}">${m.photo ? `<img src="${m.photo}" alt="">` : initial(m.name)}</span>`;
 const age = b => { if (!b) return ''; const d = new Date(b + 'T00:00:00'), n = new Date(); let a = n.getFullYear() - d.getFullYear(); if (n < new Date(n.getFullYear(), d.getMonth(), d.getDate())) a--; return a + ' سنة'; };
@@ -67,26 +67,40 @@ export function register(reg, go) {
   reg('members', {
     access: 'service', perm: 'viewMembers', feature: 'members', title: 'المخدومين', back: true, backTo: 'home',
     mount(v, ctx) {
-      const sid = ctx.service.id;
-      v.innerHTML = `<div class="toolbar"><div class="inp">${icon('search', 18)}<input id="q" type="search" placeholder="ابحث بالاسم أو الكود أو الرقم" value="${esc(query)}" aria-label="بحث"></div>${P.can(sid, 'addMember') ? `<button class="btn sm" data-new>${icon('userplus', 16)} مخدوم جديد</button>` : ''}</div>
-        <div class="chips" id="chips"></div><div id="cinfo"></div><div id="res"></div>`;
-      const classes = P.listClasses(sid);
-      const chips = () => {
-        $('#chips', v).innerHTML = [['', 'الكل'], ...classes.map(c => [c.id, c.name]), ['none', 'استثناء']].map(([k, t]) => `<button class="chipb ${filterClass === k ? 'on' : ''}" data-c="${k}">${esc(t)}</button>`).join('');
-        $$('[data-c]', v).forEach(b => b.onclick = () => { filterClass = b.dataset.c; chips(); list(); });
-      };
+      const sid = ctx.service.id, classes = P.listClasses(sid), all = P.listMembers(sid, {});
+      const last = m => { const h = A.memberHistory(sid, m.id); return h.total ? (h.days[0] && h.days[0].present ? 'present' : 'absent') : 'none'; };
+      const st = Object.fromEntries(all.map(m => [m.id, last(m)]));
+      const boys = all.filter(m => m.gender === 'm').length, girls = all.filter(m => m.gender === 'f').length;
+      const tile = (ic, c, n, t) => `<div class="nv-stat ${c}"><span class="ico ${c}">${icon(ic, 20)}</span><b>${n}</b><small>${t}</small></div>`;
+      v.innerHTML = `<div class="nv-page">
+        <div class="nv-head"><div><h1>المخدومين</h1><small>${esc(ctx.service.stage || '')}${ctx.service.stage ? ' • ' : ''}${esc(ctx.service.name)}</small></div>${P.can(sid, 'addMember') ? `<button class="btn" data-new>${icon('userplus', 18)} مخدوم جديد</button>` : ''}</div>
+        <div class="nv-stats">${tile('users', 'violet', all.length, 'إجمالي المخدومين')}${tile('user', 'sky', boys, 'ذكور')}${tile('heart', 'pink', girls, 'إناث')}${tile('cap', 'green', classes.length, 'الفصول')}</div>
+        <div class="nv-bar"><div class="inp nv-search">${icon('search', 18)}<input id="q" type="search" placeholder="ابحث بالاسم أو الكود أو الرقم" value="${esc(query)}" aria-label="بحث"></div>
+          <label class="nv-sel"><span>الفصل</span><select id="fc"><option value="">الكل</option>${classes.map(c => `<option value="${c.id}" ${filterClass === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}<option value="none" ${filterClass === 'none' ? 'selected' : ''}>استثناء</option></select></label>
+          <label class="nv-sel"><span>الحالة</span><select id="fs"><option value="">الكل</option><option value="present">حضر آخر يوم</option><option value="absent">غاب آخر يوم</option><option value="none">بدون سجل</option></select></label>
+          <label class="nv-sel"><span>النوع</span><select id="fg"><option value="">الكل</option><option value="m">ذكور</option><option value="f">إناث</option></select></label>
+          <div class="nv-view" role="group" aria-label="طريقة العرض"><button data-vw="cards" class="${viewMode === 'cards' ? 'on' : ''}" aria-label="بطاقات">${icon('grid', 18)}</button><button data-vw="table" class="${viewMode === 'table' ? 'on' : ''}" aria-label="جدول">${icon('scan', 18)}</button></div></div>
+        <div id="cinfo"></div><div id="res"></div></div>`;
+      let fs = '', fg = '';
       const list = () => {
         const cl = classes.find(c => c.id === filterClass);
         $('#cinfo', v).innerHTML = cl && cl.servants && cl.servants.length ? `<div class="card slim"><b>${esc(cl.name)}</b><div class="sub">${cl.servants.map(s => `${s.role === 'assistant' ? 'مساعد' : 'خادم'}: ${esc(s.name)}`).join(' • ')}</div></div>` : '';
-        const rows = P.listMembers(sid, { q: query, classId: filterClass });
+        const rows = P.listMembers(sid, { q: query, classId: filterClass }).filter(m => (!fs || st[m.id] === fs) && (!fg || m.gender === fg));
+        const dot = m => `<i class="nv-dot ${st[m.id]}" title="${{ present: 'حضر آخر يوم', absent: 'غاب آخر يوم', none: 'بدون سجل' }[st[m.id]]}"></i>`;
         $('#res', v).innerHTML = rows.length
-          ? `<p class="sub" style="margin-bottom:8px">${rows.length} مخدوم</p><div class="list">${rows.map(m => `<button class="mrow" data-m="${m.id}">${avatar(m)}<span class="nm">${esc(m.name)}<small>${esc(m.className || 'استثناء')}</small></span><span class="code">${m.code}</span></button>`).join('')}</div>`
-          : (query || filterClass ? empty('لا نتائج مطابقة', 'جرّب كلمة أخرى أو اختر «الكل».', 'search') : empty('لا يوجد مخدومون بعد', 'اضغط «مخدوم جديد» لإضافة أول مخدوم.', 'users'));
-        $$('[data-m]', v).forEach(b => b.onclick = () => { selected = b.dataset.m; go('member'); });
+          ? `<p class="sub nv-count">${rows.length} مخدوم</p>` + (viewMode === 'table'
+            ? `<div class="nv-table"><table><thead><tr><th>المخدوم</th><th>الكود</th><th>الفصل</th><th>الهاتف</th><th>الحالة</th></tr></thead><tbody>${rows.map(m => `<tr data-m="${m.id}" tabindex="0"><td><span class="nv-cell">${avatar(m)}<b>${esc(m.name)}</b></span></td><td><span class="code">${m.code}</span></td><td>${esc(m.className || 'استثناء')}</td><td dir="ltr">${esc(m.phone || '—')}</td><td>${dot(m)}</td></tr>`).join('')}</tbody></table></div>`
+            : `<div class="nv-cards">${rows.map(m => `<button class="nv-mcard" data-m="${m.id}">${avatar(m, 'lg')}<b>${esc(m.name)}</b><span class="nv-tag">${icon('cap', 12)} ${esc(m.className || 'استثناء')}</span><span class="code">${m.code}</span>${dot(m)}</button>`).join('')}</div>`)
+          : (query || filterClass || fs || fg ? empty('لا نتائج مطابقة', 'جرّب كلمة أخرى أو غيّر الفلاتر.', 'search') : empty('لا يوجد مخدومون بعد', 'اضغط «مخدوم جديد» لإضافة أول مخدوم.', 'users'));
+        $$('[data-m]', v).forEach(b => { b.onclick = () => { selected = b.dataset.m; mTab = 'overview'; go('member'); }; b.onkeydown = e => { if (e.key === 'Enter') b.click(); }; });
       };
       $('#q', v).oninput = e => { query = e.target.value; list(); };
+      $('#fc', v).onchange = e => { filterClass = e.target.value; list(); };
+      $('#fs', v).onchange = e => { fs = e.target.value; list(); };
+      $('#fg', v).onchange = e => { fg = e.target.value; list(); };
+      $$('[data-vw]', v).forEach(b => b.onclick = () => { viewMode = b.dataset.vw; $$('[data-vw]', v).forEach(x => x.classList.toggle('on', x === b)); list(); });
       const nb = $('[data-new]', v); if (nb) nb.onclick = () => { selected = null; go('add-member'); };
-      chips(); list();
+      list();
     }
   });
 
@@ -131,7 +145,8 @@ export function register(reg, go) {
   reg('add-member', { access: 'service', perm: 'addMember', feature: 'add_member', title: 'مخدوم جديد', back: true, backTo: 'members', mount: (v, ctx) => memberForm(v, ctx, null) });
   reg('edit-member', { access: 'service', perm: 'editMember', title: 'تعديل المخدوم', back: true, backTo: 'member', mount(v, ctx) { const m = selected && P.getMember(ctx.service.id, selected); if (!m) return go('members'); memberForm(v, ctx, m); } });
 
-  /* ---------- member profile ---------- */
+  /* ---------- member profile: tabs ---------- */
+  let mTab = 'overview';
   reg('member', {
     access: 'service', perm: 'viewMembers', title: 'ملف المخدوم', back: true, backTo: 'members',
     mount(v, ctx) {
@@ -141,30 +156,41 @@ export function register(reg, go) {
       const cl = P.listClasses(sid).find(c => c.id === m.classId);
       const sv = cl ? (cl.servants || []).filter(s => s.role === 'servant').map(s => s.name).join('، ') : '';
       const as = cl ? (cl.servants || []).filter(s => s.role === 'assistant').map(s => s.name).join('، ') : '';
-      const h = A.memberHistory(sid, m.id);
+      const h = A.memberHistory(sid, m.id), rs = A.recitationStats(sid, m.id);
       const num = p => `<span dir="ltr">${esc(p)}</span>`;
-      v.innerHTML = `<div class="narrow col" style="gap:14px">
-        <section class="pf-hero">${avatar(m, 'xl ring')}<h2>${esc(m.name)}</h2><span class="pf-cls">${icon('cap', 14)} ${esc(m.className || 'استثناء')}</span>
-          <div class="pf-code"><small>كود المخدوم الدائم</small><b>${m.code}</b><div class="bars">${barcodeSvg(m.code, 54, 2)}</div></div></section>
-        <div class="row">
-          <a class="btn grow" href="tel:${m.phone}">${icon('phonecall', 18)} اتصال</a>
-          <a class="btn green grow" href="${waLink(m.phone)}" target="_blank" rel="noopener">${icon('msg', 18)} واتساب</a></div>
-        <div class="seg" role="tablist"><button class="on" data-tab="info" role="tab">البيانات</button><button data-tab="stats" role="tab">الإحصائيات</button></div>
-        <div id="tab-info" class="col" style="gap:14px">
-        <section class="card sect-card"><h2>التواصل</h2>${info('phone', 'رقم المخدوم', num(m.phone))}${info('phonecall', 'رقم ولي الأمر', m.parentPhone ? num(m.parentPhone) : '—')}</section>
-        <section class="card sect-card"><h2>البيانات الشخصية</h2>${info('cake', 'تاريخ الميلاد', m.birthday ? `${fmtDate(m.birthday)} • ${age(m.birthday)}` : '—')}${info('pin', 'العنوان', esc(m.address))}</section>
-        <section class="card sect-card"><h2>النوع</h2><div class="gsel"><button class="gbtn ${m.gender === 'm' ? 'on m' : ''}" data-g="m">ذكر</button><button class="gbtn ${m.gender === 'f' ? 'on f' : ''}" data-g="f">أنثى</button></div><small class="sub">يُحدَّد من الاسم، ويمكنك تصحيحه. البنات لا يدخلن في التوزيعات (قراءات القداس وخدمة الهيكل).</small></section>
-        <section class="card sect-card"><h2>الخدمة</h2>${info('cap', 'الفصل', esc(m.className || 'استثناء'))}${sv ? info('user', 'الخادم', esc(sv)) : ''}${as ? info('users', 'الخادم المساعد', esc(as)) : ''}${info('clock', 'تاريخ الإضافة', fmtDate(new Date(m.createdAt).toISOString().slice(0, 10)))}</section>
-        ${m.notes ? `<section class="card sect-card"><h2>ملاحظات</h2><p>${esc(m.notes)}</p></section>` : ''}</div>
-        <div id="tab-stats" class="col" style="gap:14px" hidden>
-        ${h.total ? `<section class="card sect-card"><h2>الحضور</h2><div class="rate"><div class="ring" style="--p:${h.rate}"><b>${h.rate}%</b></div><div class="rate-t"><b>${h.present} من ${h.total} يوم</b><small>نسبة الحضور من كل أيام الخدمة المسجلة</small></div></div>
-          <div class="tiles"><div class="tile g"><b>${h.present}</b><small>حضر</small></div><div class="tile r"><b>${h.absent}</b><small>غاب</small></div><div class="tile"><b>${h.streak}</b><small>متتالية</small></div></div></section>
-          <section class="card sect-card"><h2>آخر أيام الخدمة</h2><div class="dayrow">${h.days.map(d => `<div class="dchip ${d.present ? 'on' : ''}"><small>${fmtDate(d.date)}</small><span>${icon(d.present ? 'check' : 'x', 14)}</span></div>`).join('')}</div></section>`
-          : `<section class="card sect-card"><h2>الحضور</h2><p class="sub">لم يبدأ تسجيل الحضور بعد، وستظهر النسبة هنا بعد أول يوم خدمة.</p></section>`}
-        <section class="card sect-card"><h2>التسميع</h2>${h.recs.length ? `<div class="list flat">${h.recs.map(r => `<div class="mrow"><span class="nm">${esc(r.item)}<small>${fmtDate(r.date)}</small></span><span class="tag-pill ${r.result === 'excellent' || r.result === 'good' ? 'green' : 'orange'}">${A.RESULTS[r.result]}</span></div>`).join('')}</div>` : '<p class="sub">لا يوجد تسميع مسجل لهذا المخدوم بعد.</p>'}</section></div>
-        <div class="row">${P.can(sid, 'editMember') ? `<button class="btn grow" data-e>${icon('edit', 18)} تعديل</button>` : ''}${del ? `<button class="btn danger grow" data-d>${icon('trash', 18)} حذف</button>` : `<button class="btn glass grow" data-rq>${icon('inbox', 18)} طلب حذف</button>`}</div></div>`;
-      $$('[data-g]', v).forEach(b => b.onclick = () => { try { P.setGender(sid, m.id, b.dataset.g); toast('تم الحفظ', 'ok'); go('member'); } catch (e) { toast(e.message, 'bad'); } });
-      $$('[data-tab]', v).forEach(b => b.onclick = () => { $$('[data-tab]', v).forEach(x => x.classList.toggle('on', x === b)); $('#tab-info', v).hidden = b.dataset.tab !== 'info'; $('#tab-stats', v).hidden = b.dataset.tab !== 'stats'; });
+      const TABS = [['overview', 'نظرة عامة', 'grid'], ['personal', 'البيانات الشخصية', 'user'], ['contact', 'التواصل', 'phone'], ['service', 'بيانات الخدمة', 'church'], ['att', 'الحضور', 'usercheck'], ['rec', 'التسميع', 'book'], ['stats', 'الإحصائيات', 'chart']];
+      const ring = `<div class="rate"><div class="ring" style="--p:${h.rate}"><b>${h.rate}%</b></div><div class="rate-t"><b>${h.present} من ${h.total} يوم</b><small>نسبة الحضور من كل أيام الخدمة المسجلة</small></div></div>`;
+      const tiles = `<div class="tiles"><div class="tile g"><b>${h.present}</b><small>حضر</small></div><div class="tile r"><b>${h.absent}</b><small>غاب</small></div><div class="tile"><b>${h.streak}</b><small>متتالية</small></div></div>`;
+      const recList = h.recs.length ? `<div class="list flat">${h.recs.map(r => `<div class="mrow"><span class="nm">${esc(r.item)}<small>${fmtDate(r.date)}</small></span><span class="tag-pill ${r.result === 'excellent' || r.result === 'good' ? 'green' : 'orange'}">${A.RESULTS[r.result]}</span></div>`).join('')}</div>` : '<p class="sub">لا يوجد تسميع مسجل لهذا المخدوم بعد.</p>';
+      const card = (t, ic, body) => `<section class="card nv-card"><h2><span class="ico violet">${icon(ic, 18)}</span> ${t}</h2>${body}</section>`;
+      const pane = {
+        overview: `<div class="nv-grid2">${card('الحضور', 'usercheck', h.total ? ring + tiles : '<p class="sub">لم يبدأ تسجيل الحضور بعد، وستظهر النسبة هنا بعد أول يوم خدمة.</p>')}
+          ${card('كود المخدوم الدائم', 'scan', `<div class="pf-code flat"><b>${m.code}</b><div class="bars">${barcodeSvg(m.code, 54, 2)}</div></div>`)}
+          ${card('الفصل', 'cap', info('cap', 'الفصل', esc(m.className || 'استثناء')) + (sv ? info('user', 'الخادم', esc(sv)) : ''))}
+          ${card('آخر تسميع', 'book', rs.last ? `<p><b>${esc(rs.last.item || '')}</b></p><span class="tag-pill green">${A.RESULTS[rs.last.result]}</span><p class="sub">${rs.count} تسميع مسجل</p>` : '<p class="sub">لا يوجد تسميع بعد.</p>')}</div>`,
+        personal: `<div class="nv-grid2">${card('البيانات الشخصية', 'user', info('cake', 'تاريخ الميلاد', m.birthday ? `${fmtDate(m.birthday)} • ${age(m.birthday)}` : '—') + info('pin', 'العنوان', esc(m.address)))}
+          ${card('النوع', 'users', `<div class="gsel"><button class="gbtn ${m.gender === 'm' ? 'on m' : ''}" data-g="m">ذكر</button><button class="gbtn ${m.gender === 'f' ? 'on f' : ''}" data-g="f">أنثى</button></div><small class="sub">يُحدَّد من الاسم، ويمكنك تصحيحه. البنات لا يدخلن في التوزيعات (قراءات القداس وخدمة الهيكل).</small>`)}
+          ${m.notes ? card('ملاحظات', 'edit', `<p>${esc(m.notes)}</p>`) : ''}</div>`,
+        contact: `<div class="nv-grid2">${card('بيانات التواصل', 'phone', info('phone', 'رقم المخدوم', num(m.phone)) + info('phonecall', 'رقم ولي الأمر', m.parentPhone ? num(m.parentPhone) : '—'))}
+          ${card('تواصل سريع', 'msg', `<div class="row"><a class="btn grow" href="tel:${m.phone}">${icon('phonecall', 18)} اتصال</a><a class="btn green grow" href="${waLink(m.phone)}" target="_blank" rel="noopener">${icon('msg', 18)} واتساب</a></div>${m.parentPhone ? `<div class="row"><a class="btn glass grow" href="tel:${m.parentPhone}">${icon('phonecall', 18)} اتصال بولي الأمر</a></div>` : ''}`)}</div>`,
+        service: `<div class="nv-grid2">${card('بيانات الخدمة', 'church', info('cap', 'الفصل', esc(m.className || 'استثناء')) + (sv ? info('user', 'الخادم', esc(sv)) : '') + (as ? info('users', 'الخادم المساعد', esc(as)) : '') + info('clock', 'تاريخ الإضافة', fmtDate(new Date(m.createdAt).toISOString().slice(0, 10))))}</div>`,
+        att: h.total ? `<div class="nv-grid2">${card('نسبة الحضور', 'usercheck', ring + tiles)}${card('آخر أيام الخدمة', 'clock', `<div class="dayrow">${h.days.map(d => `<div class="dchip ${d.present ? 'on' : ''}"><small>${fmtDate(d.date)}</small><span>${icon(d.present ? 'check' : 'x', 14)}</span></div>`).join('')}</div>`)}</div>` : card('الحضور', 'usercheck', '<p class="sub">لم يبدأ تسجيل الحضور بعد، وستظهر النسبة هنا بعد أول يوم خدمة.</p>'),
+        rec: card('التسميع', 'book', recList),
+        stats: `<div class="nv-stats">${[['usercheck', 'green', h.rate + '%', 'نسبة الحضور'], ['check', 'violet', h.present, 'أيام الحضور'], ['x', 'pink', h.absent, 'أيام الغياب'], ['book', 'sky', rs.count, 'مرات التسميع']].map(([i, c, n, t]) => `<div class="nv-stat ${c}"><span class="ico ${c}">${icon(i, 20)}</span><b>${n}</b><small>${t}</small></div>`).join('')}</div>`
+      };
+      v.innerHTML = `<div class="nv-page mp">
+        <section class="mp-top"><span class="avatar xl mp-av">${m.photo ? `<img src="${m.photo}" alt="">` : initial(m.name)}</span><h2>${esc(m.name)}</h2>
+          <div class="mp-sub"><span class="nv-tag">${icon('cap', 13)} ${esc(m.className || 'استثناء')}</span><span class="code">${m.code}</span></div>
+          <div class="mp-stats"><div><b>${h.total ? h.rate + '%' : '—'}</b><small>نسبة الحضور</small></div><div><b>${h.present}</b><small>حضر</small></div><div><b>${h.absent}</b><small>غاب</small></div></div>
+          <div class="mp-act"><a class="mp-b blue" href="tel:${m.phone}" aria-label="اتصال">${icon('phonecall', 20)}<small>اتصال</small></a><a class="mp-b green" href="${waLink(m.phone)}" target="_blank" rel="noopener" aria-label="واتساب">${icon('msg', 20)}<small>واتساب</small></a>${P.can(sid, 'editMember') ? `<button class="mp-b violet" data-e aria-label="تعديل">${icon('edit', 20)}<small>تعديل</small></button>` : ''}</div></section>
+        <div class="nv-tabs" role="tablist">${TABS.map(([k, t, ic]) => `<button role="tab" class="${mTab === k ? 'on' : ''}" data-tab="${k}">${icon(ic, 16)}<span>${t}</span></button>`).join('')}</div>
+        <div id="pane">${pane[mTab]}</div>
+        <div class="row nv-danger">${del ? `<button class="btn danger" data-d>${icon('trash', 18)} حذف المخدوم</button>` : `<button class="btn glass" data-rq>${icon('inbox', 18)} طلب حذف</button>`}</div></div>`;
+      const bind = () => {
+        $$('[data-g]', v).forEach(b => b.onclick = () => { try { P.setGender(sid, m.id, b.dataset.g); toast('تم الحفظ', 'ok'); go('member'); } catch (e) { toast(e.message, 'bad'); } });
+      };
+      bind();
+      $$('[data-tab]', v).forEach(b => b.onclick = () => { mTab = b.dataset.tab; $$('[data-tab]', v).forEach(x => x.classList.toggle('on', x === b)); $('#pane', v).innerHTML = pane[mTab]; bind(); });
       const eb = $('[data-e]', v); if (eb) eb.onclick = () => go('edit-member');
       const rq = $('[data-rq]', v); if (rq) rq.onclick = async () => { if (!await confirmSheet({ title: 'طلب حذف المخدوم', text: `سيصل طلب حذف «${esc(m.name)}» إلى المسؤول والأمناء في رسائل الخدمة، ولن يُحذف إلا بموافقتهم.`, ok: 'إرسال الطلب' })) return; try { Cm.requestDelete(sid, m.id); toast('تم إرسال الطلب', 'ok'); } catch (er) { toast(er.message, 'bad'); } };
       const d = $('[data-d]', v); if (d) d.onclick = async () => {

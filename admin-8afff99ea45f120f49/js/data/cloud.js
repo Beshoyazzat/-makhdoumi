@@ -8,7 +8,7 @@ const URL = 'https://pvzriqtlrycclfpbtcyh.supabase.co';
 const KEY = 'sb_publishable_rSoz_xh4vkQ-jVTuzECHaQ_VhObt_76';
 const SDK = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
 // Settings the developer controls and every user reads.
-export const PUBLIC_KEYS = ['plans', 'locks', 'maint', 'cardPrices', 'ads', 'contacts', 'aiFree', 'update', 'themes', 'maintWin', 'hiddenCards', 'site', 'splash', 'about', 'broadcasts'];
+export const PUBLIC_KEYS = ['plans', 'locks', 'maint', 'cardPrices', 'payInfo', 'ads', 'contacts', 'aiFree', 'update', 'themes', 'maintWin', 'hiddenCards', 'site', 'splash', 'about', 'broadcasts'];
 // Service data lives in one generic table; the database decides who may read or write each row (membership based).
 const REC = ['services', 'memberships', 'members', 'classes', 'curriculum', 'followups', 'distributions', 'messages', 'archives', 'attendance', 'recitation', 'servantAtt', 'chats', 'feedback', 'subs'];
 const DEV_REC = ['services', 'memberships', 'members', 'classes', 'subs'];
@@ -93,13 +93,15 @@ export async function pull(fromPush, full) {
     const mine = bk.data.map(toBooking), have = new Set(mine.map(b => b.date + '|' + b.time));
     const others = (ts.data || []).filter(t => !have.has(t.day + '|' + t.slot)).map(t => ({ id: 'x' + t.day + t.slot, appId: '', userId: '', date: t.day, time: t.slot, phone: '', at: 0, other: true }));
     v.bookings = mine.concat(others);
+    const pq = await sb.from('payment_requests').select('*').order('created_at', { ascending: false });
+    if (!pq.error) P.payReqs = pq.data.map(r => ({ id: r.id, userId: r.user_id, userName: (profs[r.user_id] || {}).name || '', userPhone: (profs[r.user_id] || {}).phone || '', serviceId: r.service_id, serviceName: r.service_name, planId: r.plan_id, planName: r.plan_name, price: r.price, method: r.method, company: r.company, fromNumber: r.from_number, holder: r.holder, proof: r.proof, status: r.status, note: r.note, createdAt: Date.parse(r.created_at), decidedAt: r.decided_at ? Date.parse(r.decided_at) : 0 }));
     const dv = DEV ? await isDeveloper() : false;
     const okR = await pullRecords(d, full || !snap);
     await pullMessages(d, profs, au.id);
     await pullInvites(d);
     snap = take();
     DB.commit(true);
-    const sig = j([d.users.map(u => [u.id, u.name, u.banned]), d.applications, v.bookings, set, recSig(d), P.threads, d.invitations]);
+    const sig = j([d.users.map(u => [u.id, u.name, u.banned]), d.applications, v.bookings, set, recSig(d), P.threads, d.invitations, (P.payReqs || []).map(r => [r.id, r.status, r.note])]);
     if (sig !== lastSig) { lastSig = sig; listeners.forEach(f => { try { f(); } catch (e) { /* ignore */ } }); }
     return true;
   } catch (e) { return false; } finally { pulling = false; }
@@ -186,6 +188,7 @@ function take() {
     books: Object.fromEntries((v.bookings || []).filter(b => !b.other).map(b => [b.id, j([b.appId, b.date, b.time, b.phone])])),
     set: Object.fromEntries(PUBLIC_KEYS.map(k => [k, j(P[k] === undefined ? null : P[k])]).concat([['visits', j({ open: v.open, window: v.window })]])),
     users: Object.fromEntries((d.users || []).map(u => [u.id, j([u.name, !!u.banned])])),
+    pays: Object.fromEntries(((P.payReqs) || []).map(r => [r.id, j([r.status, r.note || ''])])),
     recs: recSnap(d)
   };
 }
@@ -214,6 +217,11 @@ export async function push() {
       if (snap.users[u.id] === now.users[u.id] || snap.users[u.id] === undefined) continue;
       const was = JSON.parse(snap.users[u.id]); const row = { name: u.name }; if (dev && was[1] !== !!u.banned) row.banned = !!u.banned;
       tasks.push(sb.from('profiles').update(row).eq('id', u.id));
+    }
+    for (const r of P.payReqs || []) {
+      const was = snap.pays[r.id];
+      if (was === undefined) tasks.push(sb.from('payment_requests').insert({ id: r.id, user_id: r.userId, service_id: r.serviceId, service_name: r.serviceName, plan_id: r.planId, plan_name: r.planName, price: r.price, method: r.method, company: r.company || '', from_number: r.fromNumber || '', holder: r.holder || '', proof: r.proof || '' }));
+      else if (dev && was !== now.pays[r.id]) tasks.push(sb.from('payment_requests').update({ status: r.status, note: r.note || '' }).eq('id', r.id));
     }
     const recErr = await pushRecords(d);
     if (!tasks.length && j(snap.recs) === j(now.recs)) return;

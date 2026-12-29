@@ -15,7 +15,7 @@ import { TEMPLATES, defaultPieces, previewTheme } from '../core/themes.js';
 import { DEV_PHONE } from '../config.js';
 
 const REQ = '<i class="req" aria-hidden="true">*</i>';
-const NAV = [['dev', 'chart', 'الإحصائيات'], ['dev-clients', 'users', 'العملاء'], ['dev-subs', 'gem', 'الاشتراكات'], ['dev-ads', 'image', 'الإعلانات'], ['dev-maint', 'gear', 'الصيانة'], ['dev-inbox', 'msg', 'الرسائل'], ['dev-apps', 'inbox', 'الطلبات'], ['dev-visits', 'clock', 'الزيارات'], ['dev-themes', 'palette', 'الثيمات'], ['dev-site', 'link', 'الموقع'], ['dev-update', 'download', 'التحديثات'], ['dev-settings', 'sliders', 'الإعدادات']];
+const NAV = [['dev', 'chart', 'الإحصائيات'], ['dev-clients', 'users', 'العملاء'], ['dev-subs', 'gem', 'الاشتراكات'], ['dev-pay', 'wallet', 'المدفوعات'], ['dev-ads', 'image', 'الإعلانات'], ['dev-maint', 'gear', 'الصيانة'], ['dev-inbox', 'msg', 'الرسائل'], ['dev-apps', 'inbox', 'الطلبات'], ['dev-visits', 'clock', 'الزيارات'], ['dev-themes', 'palette', 'الثيمات'], ['dev-site', 'link', 'الموقع'], ['dev-update', 'download', 'التحديثات'], ['dev-settings', 'sliders', 'الإعدادات']];
 const TABS = [['dev-plans', 'الباقات'], ['dev-locks', 'الأقفال والصيانة'], ['dev-ai', 'رفيقي'], ['dev-ads', 'الإعلانات'], ['dev-contact', 'التواصل']];
 const GB = 1024 ** 3;
 let sel = null, clientTab = 'services', inboxTab = 'out', q = '';
@@ -30,13 +30,13 @@ export function register(reg, go) {
       if (ctx.user.phone !== DEV_PHONE) { go('home'); return; }
       const o = X.overview(), ms = X.maintState();
       const mbanner = (ms.over || ms.soon) ? `<button class="dv-alert" data-g="dev-maint">${icon('clock', 18)}<span>${ms.over ? 'انتهت مدة الصيانة المتوقعة. مدّدها أو أنهِها' : 'ستنتهي الصيانة خلال ' + Pl.fmtLeft(ms.left)}</span>${icon('left', 14)}</button>` : '';
-      const navBtns = (cls) => NAV.map(([k, ic, t]) => `<button class="${def.nav === k ? 'on' : ''}" data-n="${k}">${icon(ic, cls ? 19 : 21)}<span>${t}</span>${k === 'dev-inbox' && o.unread ? `<i class="dv-dot">${o.unread}</i>` : ''}</button>`).join('');
+      const navBtns = (cls) => NAV.map(([k, ic, t]) => `<button class="${def.nav === k ? 'on' : ''}" data-n="${k}">${icon(ic, cls ? 19 : 21)}<span>${t}</span>${k === 'dev-inbox' && o.unread ? `<i class="dv-dot">${o.unread}</i>` : ''}${k === 'dev-pay' && o.payNew ? `<i class="dv-dot">${o.payNew}</i>` : ''}</button>`).join('');
       v.innerHTML = `<div class="dv-shell">
-        <aside class="dv-side" aria-label="القائمة الرئيسية"><div class="dv-brand"><span class="dv-logo">${icon('shield', 22)}</span><div><b>مخدومي</b><small>نظام المطور</small></div></div>
+        <aside class="dv-side" aria-label="القائمة الرئيسية"><div class="dv-brand"><span class="dv-logo"><img src="icons/logo.png" alt=""></span><div><b>مخدومي</b><small>نظام المطور</small></div></div>
           <nav class="dv-sidenav">${navBtns(true)}</nav>
           <div class="dv-sidefoot"><button class="dv-sb" data-g="dev-preview">${icon('eye', 17)}<span>معاينة المستخدم</span></button><button class="dv-sb out" data-out>${icon('out', 17)}<span>تسجيل الخروج</span></button></div></aside>
         <div class="dv-content">
-          <header class="dv-hdr">${def.sub ? `<button class="dv-b" data-back aria-label="رجوع">${icon('arrowr', 18)}</button>` : `<span class="dv-logo">${icon('shield', 20)}</span>`}
+          <header class="dv-hdr">${def.sub ? `<button class="dv-b" data-back aria-label="رجوع">${icon('arrowr', 18)}</button>` : `<span class="dv-logo"><img src="icons/logo.png" alt=""></span>`}
             <div class="dv-t"><b>${esc(def.title)}</b><small>نظام المطور</small></div>
             <button class="dv-pvl" data-g="dev-preview">${icon('eye', 11)} معاينة المستخدم</button></header>
           <div class="dv-top">${def.sub ? `<button class="dv-b" data-back aria-label="رجوع">${icon('arrowr', 18)}</button>` : ''}
@@ -101,6 +101,7 @@ export function register(reg, go) {
         ${hero('dev-subs', 'gem', 'green', o.subs, 'الاشتراكات الفعّالة', o.expiring ? o.expiring + ' ينتهي قريباً' : o.plans + ' باقة')}
         ${hero('dev-apps', 'inbox', 'orange', o.apps, 'طلبات تقديم الكنائس', o.newApps + ' قيد المراجعة')}</div>
       <div class="dv-panel dv-attn"><h2>${icon('inbox', 18)} يحتاج انتباهك</h2>
+        ${att('dev-pay', 'wallet', '', o.payNew, 'طلبات دفع', 'تحويلات تنتظر التأكيد', 'مراجعة')}
         ${att('dev-apps', 'inbox', '', o.newApps, 'طلبات المراجعة', 'طلبات تقديم تنتظر قرارك', 'عرض الطلبات')}
         ${att('dev-inbox', 'msg', '', o.unread, 'رسائل جديدة', 'رسائل من المستخدمين', 'عرض الرسائل')}
         ${att('dev-visits', 'clock', '', o.upcoming, 'زيارات قادمة', 'مواعيد محجوزة', 'المواعيد')}
@@ -223,6 +224,35 @@ export function register(reg, go) {
     $$('[data-s]', p).forEach(i => i.onchange = () => { X.setCardSub(i.dataset.s, i.checked); $('[data-pr="' + i.dataset.s + '"]', p).hidden = !i.checked; toast(i.checked ? 'يحتاج اشتراكاً الآن، حدد السعر' : 'أصبح مفتوحاً بدون اشتراك', 'ok'); });
     $$('[data-m]', p).forEach(i => i.onchange = () => { X.setCardMaint(i.dataset.m, i.checked); toast(i.checked ? 'وُضع في الصيانة' : 'خرج من الصيانة', 'ok'); });
     $$('[data-ps]', p).forEach(b => b.onclick = () => { const k = b.dataset.ps; X.setCardPrice(k, $('[data-pp="' + k + '"]', p).value, $('[data-pd="' + k + '"]', p).value); toast('تم حفظ السعر', 'ok'); });
+  } });
+
+
+  /* ================= payments ================= */
+  let payFilter = 'pending';
+  page('dev-pay', { title: 'المدفوعات', desc: 'طلبات الاشتراك وبيانات استلام التحويلات', nav: 'dev-pay', draw(p) {
+    const all = X.listPayReqs(), list = all.filter(r => payFilter === 'all' || r.status === payFilter);
+    const stl = { pending: ['orange', 'قيد المراجعة'], approved: ['green', 'مقبول'], rejected: ['red', 'مرفوض'] };
+    p.innerHTML = `<div class="dv-bar"><div class="dv-tabs">${[['pending', 'قيد المراجعة'], ['approved', 'مقبولة'], ['rejected', 'مرفوضة'], ['all', 'الكل']].map(([k, t]) => `<button class="${payFilter === k ? 'on' : ''}" data-f="${k}">${t}${k === 'pending' && all.filter(r => r.status === 'pending').length ? ' (' + all.filter(r => r.status === 'pending').length + ')' : ''}</button>`).join('')}</div><button class="dv-btn sm ghost" data-info>${icon('sliders', 15)} بيانات الاستلام</button></div>
+      ${list.length ? list.map(r => `<div class="dv-card dv-payc"><div class="dv-head"><span class="dv-ic">${icon('wallet', 19)}</span><div><b>${esc(r.planName)} • ${esc(r.price || 'بدون سعر')}</b><small>${esc(r.userName)} • <span dir="ltr">${esc(r.userPhone)}</span> • ${esc(r.serviceName || '')}</small></div><i class="dv-pill ${stl[r.status][0]}">${stl[r.status][1]}</i></div>
+        <dl class="dv-kv"><dt>الطريقة</dt><dd>${Pl.PAY_METHODS[r.method]}${r.company ? ' - ' + Pl.PAY_COMPANIES[r.company] : ''}</dd><dt>حوّل من</dt><dd dir="ltr" style="text-align:end">${esc(r.fromNumber)}</dd><dt>اسم الحساب</dt><dd>${esc(r.holder)}</dd><dt>التاريخ</dt><dd>${day(r.createdAt)}</dd>${r.note ? `<dt>ملاحظتك</dt><dd>${esc(r.note)}</dd>` : ''}</dl>
+        ${r.proof ? `<button class="dv-proof" data-pf="${r.id}"><img src="${r.proof}" alt="إثبات التحويل"><small>اضغط لتكبير الصورة</small></button>` : ''}
+        ${r.status === 'pending' ? `<div class="dv-two"><button class="dv-btn green" data-ok="${r.id}">${icon('check', 16)} قبول وتفعيل الاشتراك</button><button class="dv-btn red" data-no="${r.id}">${icon('x', 16)} رفض</button></div>` : ''}</div>`).join('') : '<p class="dv-empty">لا توجد طلبات في هذا القسم.</p>'}`;
+    $$('[data-f]', p).forEach(b => b.onclick = () => { payFilter = b.dataset.f; go('dev-pay'); });
+    $('[data-info]', p).onclick = () => go('dev-payinfo');
+    $$('[data-pf]', p).forEach(b => b.onclick = () => { const r = all.find(x => x.id === b.dataset.pf); sheet(`<div class="col" style="gap:10px"><img src="${r.proof}" alt="" style="max-width:100%;border-radius:14px"><button class="dv-btn ghost block" data-x>إغلاق</button></div>`).el.querySelector('[data-x]').onclick = closeSheet; });
+    $$('[data-ok]', p).forEach(b => b.onclick = async () => { if (!await confirmSheet({ title: 'قبول الطلب', text: 'سيتم تفعيل الاشتراك للخدمة فوراً. تأكد أنك استلمت التحويل.', ok: 'قبول وتفعيل' })) return; try { X.decidePay(b.dataset.ok, true, ''); toast('تم تفعيل الاشتراك', 'ok'); go('dev-pay'); } catch (e) { toast(e.message, 'bad'); } });
+    $$('[data-no]', p).forEach(b => b.onclick = () => { const s = sheet(`<h3>رفض الطلب</h3><form class="dv-form" novalidate><div class="fld"><label for="rn">سبب الرفض (يظهر للمستخدم)</label><div class="inp"><textarea id="rn" name="n" style="min-height:70px" placeholder="مثال: لم يصلنا تحويل بهذا المبلغ"></textarea></div></div><button class="dv-btn red block" type="submit">تأكيد الرفض</button></form>`); $('form', s.el).onsubmit = e => { e.preventDefault(); try { X.decidePay(b.dataset.no, false, e.target.elements.n.value); closeSheet(); toast('تم الرفض', 'ok'); go('dev-pay'); } catch (er) { toast(er.message, 'bad'); } }; });
+  } });
+  page('dev-payinfo', { title: 'بيانات الاستلام', desc: 'الأرقام التي يحوّل لها المستخدمون', sub: true, backTo: 'dev-pay', nav: 'dev-pay', draw(p) {
+    const I = Pl.payInfo();
+    p.innerHTML = `<form class="dv-form" novalidate>
+      <div class="dv-card"><label class="dv-row"><span class="t">محفظة إلكترونية<small>رقم المحفظة الذي يحوّل له المستخدم</small></span>${sw(I.wallet.on, 'name="won"')}</label>${field({ label: 'رقم المحفظة', name: 'wnum', value: I.wallet.number, ltr: true, mode: 'tel' })}${field({ label: 'اسم صاحب المحفظة', name: 'wname', value: I.wallet.name })}
+        <div class="fld"><label>الشركات المتاحة</label><div class="dv-chips">${Object.entries(Pl.PAY_COMPANIES).map(([k, t]) => `<label class="chipb ${I.wallet.companies.includes(k) ? 'on' : ''}"><input type="checkbox" name="c_${k}" ${I.wallet.companies.includes(k) ? 'checked' : ''} hidden>${t}</label>`).join('')}</div></div></div>
+      <div class="dv-card"><label class="dv-row"><span class="t">إنستا باي<small>عنوان الدفع</small></span>${sw(I.instapay.on, 'name="ion"')}</label>${field({ label: 'عنوان إنستا باي', name: 'ih', value: I.instapay.handle, ltr: true })}${field({ label: 'اسم صاحب الحساب', name: 'iname', value: I.instapay.name })}</div>
+      <div class="dv-card"><label class="dv-row"><span class="t">تحويل بنكي<small>بيانات الحساب</small></span>${sw(I.bank.on, 'name="bon"')}</label>${field({ label: 'اسم البنك', name: 'bb', value: I.bank.bank })}${field({ label: 'رقم الحساب أو IBAN', name: 'ba', value: I.bank.account, ltr: true })}${field({ label: 'اسم صاحب الحساب', name: 'bname', value: I.bank.name })}</div>
+      <button class="dv-btn block" type="submit">حفظ بيانات الاستلام</button></form>`;
+    $$('.chipb input', p).forEach(i => i.onchange = () => i.parentElement.classList.toggle('on', i.checked));
+    $('form', p).onsubmit = e => { e.preventDefault(); const f = e.target.elements; X.savePayInfo({ wallet: { on: f.won.checked, number: f.wnum.value, name: f.wname.value, companies: Object.fromEntries(Object.keys(Pl.PAY_COMPANIES).map(k => [k, f['c_' + k].checked])) }, instapay: { on: f.ion.checked, handle: f.ih.value, name: f.iname.value }, bank: { on: f.bon.checked, bank: f.bb.value, account: f.ba.value, name: f.bname.value } }); toast('تم الحفظ', 'ok'); go('dev-pay'); };
   } });
 
   /* ================= ads ================= */

@@ -117,3 +117,12 @@
 .hdr .title h1{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hdr .ibtn{width:42px;height:42px}
 @media (max-width:440px){.back span{display:none}.back{width:42px;height:42px;padding:0;justify-content:center}.hdr{gap:6px}}
+
+/* ===== navy iOS look (dark is the default): deep gradient ground, lighter cards, sky-blue + gold accents ===== */
+:root[data-theme="dark"]{
+  --bg:#081126;--bg-2:#0d1d42;
+  --surface:rgba(19,34,70,.86);--surface-solid:#12224a;--surface-2:rgba(19,34,70,.55);
+  --line:rgba(125,165,255,.17);--primary:#4d8dff;--primary-2:#2fb7f0;--focus:#4d8dff;--gold:#f2c14e;
+  --shadow:0 10px 30px rgba(0,0,0,.42);--shadow-sm:0 3px 12px rgba(0,0,0,.34);--hdr-bg:rgba(8,17,38,.88);--on-primary:#fff;
+  --g-main:linear-gradient(135deg,#2f6bff,#2fb7f0);
+}

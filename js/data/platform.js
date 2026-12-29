@@ -7,7 +7,7 @@ import { uid, clone } from '../core/util.js';
 
 export const plat = () => {
   const d = DB.get(); const P = (d.platform = d.platform || {});
-  for (const [k, v] of Object.entries({ plans: [], locks: [], maint: [], cardPrices: {}, subs: [], ads: [], contacts: { whatsapp: '', phones: [], socials: [] }, threads: [], broadcasts: [], aiFree: 3, aiUsage: {}, adViews: {}, update: null, themes: [], maintWin: null, hiddenCards: [], visits: { from: '', to: '', times: ['10:00', '12:00', '14:00', '16:00'], offDays: [], bookings: [] }, site: { maint: false, msg: '' }, splash: { style: 'cine', logo: '', tagline: 'راعي الخدمة', verse: '«سَبِّحُوا الرَّبَّ، لأَنَّ التَّسْبِيحَ حَسَنٌ»' }, about: { title: '', text: '' } })) if (P[k] === undefined) P[k] = v;
+  for (const [k, v] of Object.entries({ plans: [], locks: [], maint: [], cardPrices: {}, payReqs: [], payInfo: { wallet: { on: true, number: '', name: '', companies: ['vodafone', 'orange', 'etisalat', 'we'] }, instapay: { on: true, handle: '', name: '' }, bank: { on: true, bank: '', account: '', name: '' } }, subs: [], ads: [], contacts: { whatsapp: '', phones: [], socials: [] }, threads: [], broadcasts: [], aiFree: 3, aiUsage: {}, adViews: {}, update: null, themes: [], maintWin: null, hiddenCards: [], visits: { from: '', to: '', times: ['10:00', '12:00', '14:00', '16:00'], offDays: [], bookings: [] }, site: { maint: false, msg: '' }, splash: { style: 'cine', logo: '', tagline: 'راعي الخدمة', verse: '«سَبِّحُوا الرَّبَّ، لأَنَّ التَّسْبِيحَ حَسَنٌ»' }, about: { title: '', text: '' } })) if (P[k] === undefined) P[k] = v;
   return P;
 };
 
@@ -113,3 +113,24 @@ export function pendingPromo(sid) {
 }
 export function promoSeen(p, snoozeHours) { try { const st = pget(p.id); st.shown = (st.shown || 0) + 1; st.next = Date.now() + Math.max(1, +snoozeHours || (p.promo && p.promo.every) || 24) * 36e5; localStorage.setItem(pk(p.id), JSON.stringify(st)); } catch (e) { /* ignore */ } }
 export function fmtClock(ms) { const t = Math.max(0, Math.floor(ms / 1000)), d = Math.floor(t / 86400), h = Math.floor(t % 86400 / 3600), m = Math.floor(t % 3600 / 60), x = t % 60, z = n => String(n).padStart(2, '0'); return (d ? d + ' يوم ' : '') + z(h) + ':' + z(m) + ':' + z(x); }
+
+/* ---- payments: the user sends a transfer request, the developer reviews it ---- */
+export const PAY_COMPANIES = { vodafone: 'فودافون كاش', orange: 'أورانج كاش', etisalat: 'اتصالات كاش', we: 'WE Pay' };
+export const PAY_METHODS = { wallet: 'محفظة إلكترونية', instapay: 'إنستا باي', bank: 'تحويل بنكي' };
+export const payInfo = () => clone(plat().payInfo);
+export const payMethods = () => { const i = plat().payInfo; return ['wallet', 'instapay', 'bank'].filter(k => i[k] && i[k].on); };
+export const myPayReqs = () => { const u = me(); return clone(plat().payReqs.filter(r => r.userId === u.id)).sort((a, b) => b.createdAt - a.createdAt); };
+export const getPayReq = id => { const r = plat().payReqs.find(x => x.id === id); return r ? clone(r) : null; };
+export function submitPayment({ plan, serviceId, serviceName, method, company, fromNumber, holder, proof }) {
+  const u = me(), P = plat();
+  if (!plan) throw fail('اختر باقة');
+  if (!['wallet', 'instapay', 'bank'].includes(method)) throw fail('اختر طريقة الدفع');
+  if (method === 'wallet' && !PAY_COMPANIES[company]) throw fail('اختر شركة المحفظة');
+  const num = String(fromNumber || '').trim(), hn = String(holder || '').trim();
+  if (num.length < 6) throw fail('اكتب رقم التحويل أو رقم الحساب الذي حوّلت منه');
+  if (hn.length < 3) throw fail('اكتب اسم صاحب الحساب');
+  if (!proof) throw fail('ارفع صورة إثبات التحويل');
+  if (P.payReqs.filter(r => r.userId === u.id && r.status === 'pending').length >= 3) throw fail('لديك طلبات قيد المراجعة بالفعل، انتظر الرد عليها');
+  const r = { id: uid(), userId: u.id, userName: u.name, userPhone: u.phone, serviceId, serviceName, planId: plan.id, planName: plan.name, price: plan.price, method, company: method === 'wallet' ? company : '', fromNumber: num, holder: hn, proof, status: 'pending', note: '', createdAt: Date.now(), decidedAt: 0 };
+  P.payReqs.push(r); DB.commit(); return clone(r);
+}

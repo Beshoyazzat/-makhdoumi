@@ -12,6 +12,7 @@ import { register as authPages } from './pages/auth.js';
 import { register as servicePages } from './pages/service.js';
 import { register as homePage } from './pages/home.js';
 import { register as accountPages } from './pages/account.js';
+import { register as payPages } from './pages/pay.js';
 import { register as peoplePages } from './pages/people.js';
 import { register as attPages } from './pages/attendance.js';
 import { register as teamPages } from './pages/team.js';
@@ -46,7 +47,7 @@ const footer = `<footer class="foot"><span>Designed &amp; Developed by Beshoy Ez
 
 const bellN = ctx => { try { return ctx.service ? Pl.unreadTotal(ctx.service.id) : 0; } catch { return 0; } };
 function header(def, ctx) {
-  const logo = ctx.service && ctx.service.logo ? `<img src="${ctx.service.logo}" alt="">` : icon('lyre', 20);
+  const lg = Pl.siteLogo(), logo = `<img src="${lg || 'icons/logo.png'}" alt="مخدومي">`;
   const multi = Svc.myServices().length > 1;
   return `<header class="hdr">
     ${def.back || ctx.name !== 'home' ? `<button class="back" data-h="back" aria-label="رجوع">${icon('arrowr', 18)}<span>رجوع</span></button>` : ''}
@@ -130,7 +131,7 @@ async function render() {
 }
 
 window.addEventListener('hashchange', () => { window.__navCount++; closeSheet(); render(); });
-authPages(reg, go); servicePages(reg, go); homePage(reg, go); accountPages(reg, go); peoplePages(reg, go); attPages(reg, go); teamPages(reg, go); insightPages(reg, go); distPages(reg, go); commPages(reg, go); inboxPage(reg, go); chatPages(reg, go); applyPages(reg, go);
+authPages(reg, go); servicePages(reg, go); homePage(reg, go); accountPages(reg, go); payPages(reg, go); peoplePages(reg, go); attPages(reg, go); teamPages(reg, go); insightPages(reg, go); distPages(reg, go); commPages(reg, go); inboxPage(reg, go); chatPages(reg, go); applyPages(reg, go);
 
 if (DEV) { const m = await import('./pages/dev.js'); m.register(reg, go); if (sessionStorage.getItem('dev_seed') !== null) { await (await import('./data/demoseed.js')).run(); sessionStorage.removeItem('dev_seed'); } }
 

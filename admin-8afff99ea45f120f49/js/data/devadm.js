@@ -13,7 +13,7 @@ const need = () => { if (!DEV) throw fail('غير متاح'); return plat(); };
 
 export function overview() {
   need(); const d = DB.get(), P = plat(), now = Date.now(), day = 864e5;
-  return { users: d.users.length, banned: d.users.filter(u => u.banned).length, newUsers: d.users.filter(u => now - u.createdAt < 7 * day).length, services: d.services.length, suspended: d.services.filter(x => x.suspended).length, members: d.members.length, classes: d.classes.length, attendance: d.attendance.length, subs: P.subs.filter(s => s.until > now).length, expiring: P.subs.filter(s => s.until > now && s.until - now < 7 * day).length, plans: P.plans.length, ads: P.ads.length, threads: P.threads.length, unread: P.threads.reduce((a, t) => a + t.unreadDev, 0), locks: P.locks.length, maint: P.maint.length, aiUsed: Object.values(P.aiUsage).reduce((a, b) => a + b, 0), apps: Ap.apps().length, newApps: Ap.apps().filter(a => a.status === 'new').length, upcoming: Ap.visits().bookings.filter(b => b.date >= new Date().toISOString().slice(0, 10)).length };
+  return { payNew: ((P.payReqs || []).filter(r => r.status === 'pending').length), users: d.users.length, banned: d.users.filter(u => u.banned).length, newUsers: d.users.filter(u => now - u.createdAt < 7 * day).length, services: d.services.length, suspended: d.services.filter(x => x.suspended).length, members: d.members.length, classes: d.classes.length, attendance: d.attendance.length, subs: P.subs.filter(s => s.until > now).length, expiring: P.subs.filter(s => s.until > now && s.until - now < 7 * day).length, plans: P.plans.length, ads: P.ads.length, threads: P.threads.length, unread: P.threads.reduce((a, t) => a + t.unreadDev, 0), locks: P.locks.length, maint: P.maint.length, aiUsed: Object.values(P.aiUsage).reduce((a, b) => a + b, 0), apps: Ap.apps().length, newApps: Ap.apps().filter(a => a.status === 'new').length, upcoming: Ap.visits().bookings.filter(b => b.date >= new Date().toISOString().slice(0, 10)).length };
 }
 export function listUsers() { need(); const d = DB.get(), P = plat(); return d.users.map(u => ({ id: u.id, name: u.name, phone: u.phone, email: u.email || '', createdAt: u.createdAt, banned: u.banned || null, services: d.memberships.filter(m => m.userId === u.id).length, aiUsed: P.aiUsage[u.id] || 0, lastSeen: Math.max(0, ...d.sessions.filter(s => s.userId === u.id).map(s => s.lastSeen || 0)) })); }
 export function userDetail(id) {
@@ -168,3 +168,20 @@ export function saveVisits({ days, months, years, window: w }) {
   V.open = { days: [...new Set(days || [])].sort(), months: [...new Set(months || [])].sort(), years: [...new Set(years || [])] }; DB.commit();
 }
 export function cancelBookingDev(id) { need(); const V = Ap.visits(), b = V.bookings.find(x => x.id === id); if (!b) return; V.bookings = V.bookings.filter(x => x.id !== id); const a = Ap.apps().find(x => x.id === b.appId); DB.commit(); }
+
+/* ---- payments ---- */
+export function listPayReqs() { const P = need(); return clone(P.payReqs || []).sort((a, b) => (a.status === 'pending' ? 0 : 1) - (b.status === 'pending' ? 0 : 1) || b.createdAt - a.createdAt); }
+export function decidePay(id, approve, note) {
+  const P = need(), r = (P.payReqs || []).find(x => x.id === id); if (!r) throw fail('الطلب غير موجود');
+  if (r.status !== 'pending') throw fail('تم البت في هذا الطلب من قبل');
+  if (approve) { const plan = P.plans.find(p => p.id === r.planId); if (!plan) throw fail('الباقة لم تعد موجودة، أضفها أو اختر غيرها'); P.subs.push({ id: uid(), serviceId: r.serviceId, planId: r.planId, grantedAt: Date.now(), until: Date.now() + (plan.days || 30) * 864e5 }); }
+  r.status = approve ? 'approved' : 'rejected'; r.note = String(note || '').trim().slice(0, 200); r.decidedAt = Date.now(); DB.commit();
+}
+export function savePayInfo({ wallet, instapay, bank }) {
+  const P = need(), t = (v, n) => String(v || '').trim().slice(0, n);
+  P.payInfo = {
+    wallet: { on: !!wallet.on, number: t(wallet.number, 20), name: t(wallet.name, 60), companies: Object.keys(wallet.companies || {}).filter(k => wallet.companies[k]) },
+    instapay: { on: !!instapay.on, handle: t(instapay.handle, 60), name: t(instapay.name, 60) },
+    bank: { on: !!bank.on, bank: t(bank.bank, 60), account: t(bank.account, 40), name: t(bank.name, 60) }
+  }; DB.commit();
+}
