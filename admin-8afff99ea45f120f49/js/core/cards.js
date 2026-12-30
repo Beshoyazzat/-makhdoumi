@@ -1,5 +1,6 @@
 // The 16 quick-access cards. `stage` = the build stage where the target page ships.
 export const CARDS = [
+  { key: 'wallet', title: 'فلوس خدمتي', icon: 'wallet', grad: 'gold', feature: null, stage: 2, featured: true },
   { key: 'classes', title: 'الفصول', icon: 'cap', grad: 'violet', feature: 'classes', stage: 2 },
   { key: 'attendance', title: 'الحضور', icon: 'scan', grad: 'green', feature: 'attendance', stage: 3 },
   { key: 'recitation', title: 'التسميع', icon: 'book', grad: 'orange', feature: 'recitation', stage: 3 },
@@ -18,10 +19,11 @@ export const CARDS = [
   { key: 'servant-settings', title: 'إعدادات الخدام', icon: 'gear', grad: 'gray', feature: 'servants', stage: 4, team: true },
   { key: 'distributions', title: 'التوزيعات', icon: 'gift', grad: 'orange', feature: null, stage: 6 },
   { key: 'companion', title: 'رفيقي في الخدمة', icon: 'bot', grad: 'sky', feature: null, stage: 7 },
+  { key: 'member-id', title: 'بطاقة ID للمخدوم', icon: 'scan', grad: 'indigo', feature: null, stage: 2, virtual: true },
   { key: 'settings', title: 'بيانات الخدمة', icon: 'sliders', grad: 'gray', feature: null, stage: 4, team: true }
 ];
 /** Pages that already exist in this build. Cards for other pages show a clear "stage N" badge. */
-export const BUILT = new Set(['classes', 'members', 'add-member', 'attendance', 'recitation', 'servants', 'invites', 'servant-settings', 'settings', 'birthdays', 'followup', 'stats', 'servant-att', 'curriculum', 'distributions', 'messages', 'reports', 'archive', 'companion']);
+export const BUILT = new Set(['wallet', 'classes', 'members', 'add-member', 'attendance', 'recitation', 'servants', 'invites', 'servant-settings', 'settings', 'birthdays', 'followup', 'stats', 'servant-att', 'curriculum', 'distributions', 'messages', 'reports', 'archive', 'companion']);
 import { can, myHiddenCards } from '../data/services.js';
 import { isLocked, isMaint, isHiddenCard } from '../data/platform.js';
 const NEED = { classes: 'viewMembers', members: 'viewMembers', 'add-member': 'addMember', attendance: 'attendance', recitation: 'recitation', reports: 'viewMembers' };
@@ -31,7 +33,7 @@ export function visibleCards(service, role) {
   const order = (service.quick && service.quick.order) || [];
   const rank = k => { const i = order.indexOf(k); return i < 0 ? 1000 + CARDS.findIndex(c => c.key === k) : i; };
   return CARDS
-    .filter(c => !isHiddenCard(c.key) && (role === 'owner' || !c.owner) && (!c.team || ['owner', 'supervisor'].includes(role)) && !mine.has(c.key) && (!NEED[c.key] || can(service.id, NEED[c.key])) && (!c.feature || (service.features || {})[c.feature] !== false))
+    .filter(c => !c.virtual && !isHiddenCard(c.key) && (role === 'owner' || !c.owner) && (!c.team || ['owner', 'supervisor'].includes(role)) && !mine.has(c.key) && (!NEED[c.key] || can(service.id, NEED[c.key])) && (!c.feature || (service.features || {})[c.feature] !== false))
     .map(c => ({ ...c, off: hidden.has(c.key), locked: isLocked(c.key, service.id), maint: isMaint(c.key) }))
     .sort((a, b) => rank(a.key) - rank(b.key));
 }

@@ -6,6 +6,9 @@ import { field, bindForm, guard, toast, sheet, closeSheet, confirmSheet, empty }
 import * as Cm from '../data/comms.js';
 import * as P from '../data/people.js';
 import * as A from '../data/attendance.js';
+import { openIdCard } from './idcard.js';
+import * as Pl from '../data/platform.js';
+import { paywall } from '../core/paywall.js';
 
 let selected = null, filterClass = '', query = '', viewMode = 'cards';
 const REQ = '<i class="req" aria-hidden="true">*</i>';
@@ -129,7 +132,7 @@ export function register(reg, go) {
       phone: x => { const r = vPhone(x, true); return r.ok ? { ok: true, note: 'رقم صحيح' } : r; },
       parentPhone: x => { const r = vPhone(x, false); return r.ok ? { ok: true } : r; }
     });
-    $('#pf', v).onchange = async e => { const f = e.target.files[0]; if (!f) return; try { photo = await resizeImage(f, 320); $('#ph', v).innerHTML = `<img src="${photo}" alt="">`; } catch { toast('تعذر قراءة الصورة', 'bad'); } };
+    $('#pf', v).onchange = async e => { const f = e.target.files[0]; if (!f) return; try { photo = await resizeImage(f, 288, true, 0.8); $('#ph', v).innerHTML = `<img src="${photo}" alt="">`; } catch { toast('تعذر قراءة الصورة', 'bad'); } };
     $('form', v).onsubmit = e => {
       e.preventDefault(); const d = Object.fromEntries(new FormData(e.target));
       const p2 = n => String(n).padStart(2, '0');
@@ -182,7 +185,7 @@ export function register(reg, go) {
         <section class="mp-top"><span class="avatar xl mp-av">${m.photo ? `<img src="${m.photo}" alt="">` : initial(m.name)}</span><h2>${esc(m.name)}</h2>
           <div class="mp-sub"><span class="nv-tag">${icon('cap', 13)} ${esc(m.className || 'استثناء')}</span><span class="code">${m.code}</span></div>
           <div class="mp-stats"><div><b>${h.total ? h.rate + '%' : '—'}</b><small>نسبة الحضور</small></div><div><b>${h.present}</b><small>حضر</small></div><div><b>${h.absent}</b><small>غاب</small></div></div>
-          <div class="mp-act"><a class="mp-b blue" href="tel:${m.phone}" aria-label="اتصال">${icon('phonecall', 20)}<small>اتصال</small></a><a class="mp-b green" href="${waLink(m.phone)}" target="_blank" rel="noopener" aria-label="واتساب">${icon('msg', 20)}<small>واتساب</small></a>${P.can(sid, 'editMember') ? `<button class="mp-b violet" data-e aria-label="تعديل">${icon('edit', 20)}<small>تعديل</small></button>` : ''}</div></section>
+          <div class="mp-act"><a class="mp-b blue" href="tel:${m.phone}" aria-label="اتصال">${icon('phonecall', 20)}<small>اتصال</small></a><a class="mp-b green" href="${waLink(m.phone)}" target="_blank" rel="noopener" aria-label="واتساب">${icon('msg', 20)}<small>واتساب</small></a><button class="mp-b gold" data-id aria-label="إنشاء ID">${icon('scan', 20)}<small>إنشاء ID</small></button>${P.can(sid, 'editMember') ? `<button class="mp-b violet" data-e aria-label="تعديل">${icon('edit', 20)}<small>تعديل</small></button>` : ''}</div></section>
         <div class="nv-tabs" role="tablist">${TABS.map(([k, t, ic]) => `<button role="tab" class="${mTab === k ? 'on' : ''}" data-tab="${k}">${icon(ic, 16)}<span>${t}</span></button>`).join('')}</div>
         <div id="pane">${pane[mTab]}</div>
         <div class="row nv-danger">${del ? `<button class="btn danger" data-d>${icon('trash', 18)} حذف المخدوم</button>` : `<button class="btn glass" data-rq>${icon('inbox', 18)} طلب حذف</button>`}</div></div>`;
@@ -191,6 +194,7 @@ export function register(reg, go) {
       };
       bind();
       $$('[data-tab]', v).forEach(b => b.onclick = () => { mTab = b.dataset.tab; $$('[data-tab]', v).forEach(x => x.classList.toggle('on', x === b)); $('#pane', v).innerHTML = pane[mTab]; bind(); });
+      const ib = $('[data-id]', v); if (ib) ib.onclick = () => { if (Pl.isMaint('member-id')) return toast('بطاقة ID تحت الصيانة حالياً', 'warn'); if (Pl.isLocked('member-id', sid)) return paywall('member-id', ctx.service.name); openIdCard(m.id); go('member-id'); };
       const eb = $('[data-e]', v); if (eb) eb.onclick = () => go('edit-member');
       const rq = $('[data-rq]', v); if (rq) rq.onclick = async () => { if (!await confirmSheet({ title: 'طلب حذف المخدوم', text: `سيصل طلب حذف «${esc(m.name)}» إلى المسؤول والأمناء في رسائل الخدمة، ولن يُحذف إلا بموافقتهم.`, ok: 'إرسال الطلب' })) return; try { Cm.requestDelete(sid, m.id); toast('تم إرسال الطلب', 'ok'); } catch (er) { toast(er.message, 'bad'); } };
       const d = $('[data-d]', v); if (d) d.onclick = async () => {

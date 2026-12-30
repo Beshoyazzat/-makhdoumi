@@ -99,7 +99,8 @@ export function servantStats(sid, weeks = 12) {
 }
 
 /* ---------------- curriculum ---------------- */
-export const KINDS = { text: 'نص', image: 'صورة', pdf: 'PDF', audio: 'صوت' };
+export const KINDS = { text: 'نص', image: 'صورة', pdf: 'PDF', audio: 'صوت', video: 'فيديو', doc: 'ملف' };
+export const BIG = ['pdf', 'audio', 'video', 'doc']; // stored in Supabase Storage
 export const MAX_FILE = 1.5 * 1024 * 1024;
 export function listCurriculum(sid, classId = '') {
   requirePerm(sid, 'viewMembers');
@@ -113,15 +114,21 @@ export function saveCurriculum(sid, d) {
   if (!KINDS[d.kind]) throw fail('اختر نوع المحتوى');
   if (d.classId && !D().classes.some(c => c.id === d.classId && c.serviceId === sid)) throw fail('الفصل غير موجود');
   if (d.date && !/^\d{4}-\d{2}-\d{2}$/.test(d.date)) throw fail('التاريخ غير صحيح');
-  let text = '', file = null, fileName = '';
+  let text = '', file = null, fileName = '', storage = null;
   if (d.kind === 'text') { text = String(d.text || '').trim(); if (text.length < 3) throw fail('اكتب نص الدرس'); text = text.slice(0, 5000); }
   else {
     const old = d.id && D().curriculum.find(x => x.id === d.id);
-    file = d.file || (old && old.kind === d.kind ? old.file : null); fileName = d.fileName || (old && old.fileName) || '';
-    if (!file) throw fail('اختر ملفاً للرفع');
-    if (file.length > MAX_FILE * 1.4) throw fail('حجم الملف كبير، الحد الأقصى 1.5 ميجا في هذه النسخة التجريبية');
+    if (BIG.includes(d.kind)) {
+      storage = d.storage || (old && old.kind === d.kind ? old.storage : null) || null;
+      file = !storage && old && old.kind === d.kind ? old.file : null; fileName = d.fileName || (old && old.fileName) || '';
+      if (!storage && !file) throw fail('اختر ملفاً للرفع');
+    } else {
+      file = d.file || (old && old.kind === d.kind ? old.file : null); fileName = d.fileName || (old && old.fileName) || '';
+      if (!file) throw fail('اختر ملفاً للرفع');
+      if (file.length > MAX_FILE * 1.4) throw fail('حجم الصورة كبير');
+    }
   }
-  const rec = { title: t.value, kind: d.kind, classId: d.classId || '', date: d.date || '', text, file, fileName };
+  const rec = { title: t.value, kind: d.kind, classId: d.classId || '', date: d.date || '', text, file, fileName, storage };
   if (d.id) { const x = D().curriculum.find(y => y.id === d.id && y.serviceId === sid); if (!x) throw fail('الدرس غير موجود'); Object.assign(x, rec); }
   else D().curriculum.push({ id: uid(), serviceId: sid, ...rec, createdAt: Date.now(), by: me().id });
   DB.commit();

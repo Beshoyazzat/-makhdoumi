@@ -6,6 +6,7 @@ import * as I from '../data/insights.js';
 import * as P from '../data/people.js';
 import * as S from '../data/services.js';
 import { localPref } from '../data/db.js';
+import * as Fl from '../data/files.js';
 import { openMember } from './people.js';
 
 const av = m => `<span class="avatar">${m.photo ? `<img src="${m.photo}" alt="">` : initial(m.name)}</span>`;
@@ -108,7 +109,7 @@ export function register(reg, go) {
       const sid = ctx.service.id, editor = ['owner', 'supervisor', 'assistant'].includes(ctx.role), canDel = ['owner', 'supervisor'].includes(ctx.role);
       let cls = '';
       const classes = P.listClasses(sid);
-      const IC = { text: 'bookmark', image: 'image', pdf: 'book', audio: 'bell' };
+      const IC = { text: 'bookmark', image: 'image', pdf: 'book', audio: 'bell', video: 'camera', doc: 'bookmark' };
       const draw = () => {
         const list = I.listCurriculum(sid, cls);
         v.innerHTML = `<div class="row sb"><p class="sub">${list.length} درس</p>${editor ? `<button class="btn sm" data-new>${icon('plus', 16)} درس جديد</button>` : ''}</div>
@@ -119,25 +120,44 @@ export function register(reg, go) {
         $$('[data-id]', v).forEach(b => b.onclick = () => view(list.find(x => x.id === b.dataset.id)));
       };
       const view = x => {
-        const body = x.kind === 'text' ? `<p style="white-space:pre-wrap;line-height:1.9">${esc(x.text)}</p>` : x.kind === 'image' ? `<img src="${x.file}" alt="${esc(x.title)}" style="width:100%;border-radius:16px">` : x.kind === 'audio' ? `<audio controls src="${x.file}" style="width:100%"></audio>` : `<button class="btn block" data-open>${icon('book', 18)} فتح الملف (${esc(x.fileName || 'PDF')})</button>`;
+        const big = x.storage && x.storage.path, sz = big ? ` (${Fl.human(x.storage.size)})` : '';
+        const body = x.kind === 'text' ? `<p style="white-space:pre-wrap;line-height:1.9">${esc(x.text)}</p>` : x.kind === 'image' ? `<img src="${x.file}" alt="${esc(x.title)}" style="width:100%;border-radius:16px">`
+          : big ? `<div id="mv" class="col" style="gap:10px"><p class="sub">جاري تجهيز الملف...</p></div>`
+          : x.kind === 'audio' ? `<audio controls src="${x.file}" style="width:100%"></audio>` : `<button class="btn block" data-open>${icon('book', 18)} فتح الملف (${esc(x.fileName || 'PDF')})</button>`;
         const s = sheet(`<h3>${esc(x.title)}</h3><p class="sub" style="margin-bottom:10px">${esc(x.className)}${x.date ? ' • ' + fmtDate(x.date) : ''}</p>${body}${editor ? `<div class="row" style="margin-top:14px"><button class="btn glass grow" data-e>${icon('edit', 16)} تعديل</button>${canDel ? `<button class="btn danger grow" data-d>${icon('trash', 16)} حذف</button>` : ''}</div>` : ''}`);
+        if (big) Fl.url(x.storage.path).then(u => { const m = $('#mv', s.el); if (!m) return;
+          m.innerHTML = (x.kind === 'video' ? `<video controls playsinline preload="metadata" src="${u}" style="width:100%;border-radius:14px;background:#000"></video>` : x.kind === 'audio' ? `<audio controls preload="metadata" src="${u}" style="width:100%"></audio>` : '')
+            + `<a class="btn block" target="_blank" rel="noopener" href="${u}">${icon('book', 18)} فتح ${esc(x.fileName || 'الملف')}${sz}</a><button class="btn glass block" data-dl>${icon('download', 18)} تحميل</button>`;
+          const dl = $('[data-dl]', m); if (dl) dl.onclick = async () => { try { const d = await Fl.url(x.storage.path, true); const a = document.createElement('a'); a.href = d; a.download = x.fileName || 'file'; document.body.appendChild(a); a.click(); a.remove(); } catch (er) { toast(er.message, 'bad'); } };
+        }).catch(() => { const m = $('#mv', s.el); if (m) m.innerHTML = '<p class="sub">تعذر فتح الملف الآن، تأكد من الاتصال</p>'; });
         const o = $('[data-open]', s.el); if (o) o.onclick = () => { try { const u = toBlobUrl(x.file); const w = window.open(u, '_blank'); if (!w) toast('المعاينة لا تسمح بفتح الملف. يعمل بعد النشر على موقعك.', 'warn'); } catch { toast('تعذر فتح الملف', 'bad'); } };
         const e = $('[data-e]', s.el); if (e) e.onclick = () => { closeSheet(); form(x); };
-        const d = $('[data-d]', s.el); if (d) d.onclick = async () => { closeSheet(); if (!await confirmSheet({ title: 'حذف الدرس', text: `سيتم حذف «${esc(x.title)}». لا يمكن التراجع.`, ok: 'حذف', danger: true })) return; try { I.deleteCurriculum(sid, x.id); toast('تم الحذف', 'ok'); draw(); } catch (er) { toast(er.message, 'bad'); } };
+        const d = $('[data-d]', s.el); if (d) d.onclick = async () => { closeSheet(); if (!await confirmSheet({ title: 'حذف الدرس', text: `سيتم حذف «${esc(x.title)}». لا يمكن التراجع.`, ok: 'حذف', danger: true })) return; try { I.deleteCurriculum(sid, x.id); if (x.storage) Fl.remove(x.storage.path).catch(() => {}); toast('تم الحذف', 'ok'); draw(); } catch (er) { toast(er.message, 'bad'); } };
       };
       const form = (x = {}) => {
-        let kind = x.kind || 'text', file = null, fileName = '';
+        let kind = x.kind || 'text', file = null, fileName = '', storage = null, busy = null;
         const s = sheet(`<h3>${x.id ? 'تعديل الدرس' : 'درس جديد'}</h3><form class="form" novalidate>${field({ label: 'عنوان الدرس' + REQ, name: 'title', value: x.title || '', ic: 'bookmark' })}
           <div class="fld"><label>نوع المحتوى</label><div class="chips">${Object.entries(I.KINDS).map(([k, t]) => `<button type="button" class="chipb ${k === kind ? 'on' : ''}" data-k="${k}">${t}</button>`).join('')}</div></div>
           <div id="kb"></div>
           <div class="fld"><label for="cl">الفصل</label><div class="inp">${icon('cap', 18)}<select id="cl" name="classId"><option value="">كل الفصول</option>${classes.map(c => `<option value="${c.id}" ${x.classId === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div></div>
           <div class="fld"><label for="dt">تاريخ الدرس (اختياري)</label><div class="inp"><input id="dt" name="date" type="date" value="${x.date || ''}"></div></div>
           <button class="btn block" type="submit">حفظ</button></form>`);
-        const kb = () => { $('#kb', s.el).innerHTML = kind === 'text' ? `<div class="fld"><label for="tx">نص الدرس${REQ}</label><div class="inp"><textarea id="tx" name="text" style="min-height:120px">${esc(x.text || '')}</textarea></div></div>` : `<div class="fld"><label for="fl">الملف${REQ}</label><div class="inp"><input id="fl" type="file" accept="${kind === 'image' ? 'image/*' : kind === 'pdf' ? 'application/pdf' : 'audio/*'}"></div><span class="hint">${x.id && x.kind === kind ? 'اتركه فارغاً للإبقاء على الملف الحالي. ' : ''}الحد الأقصى 1.5 ميجا في النسخة التجريبية.</span></div>`;
-          const f = $('#fl', s.el); if (f) f.onchange = async e => { const fl = e.target.files[0]; if (!fl) return; try { if (kind === 'image') file = await resizeImage(fl, 1400, false, 0.8); else { if (fl.size > I.MAX_FILE) { toast('الملف أكبر من 1.5 ميجا', 'bad'); e.target.value = ''; return; } file = await readFile(fl); } fileName = fl.name; } catch { toast('تعذر قراءة الملف', 'bad'); } }; };
-        $$('[data-k]', s.el).forEach(b => b.onclick = () => { kind = b.dataset.k; file = null; $$('[data-k]', s.el).forEach(y => y.classList.toggle('on', y === b)); kb(); });
+        const ACC = { image: 'image/*', pdf: 'application/pdf', audio: 'audio/*', video: 'video/*', doc: '.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.zip,.rar' };
+        const kb = () => { const big = I.BIG.includes(kind);
+          $('#kb', s.el).innerHTML = kind === 'text' ? `<div class="fld"><label for="tx">نص الدرس${REQ}</label><div class="inp"><textarea id="tx" name="text" style="min-height:120px">${esc(x.text || '')}</textarea></div></div>` : `<div class="fld"><label for="fl">الملف${REQ}</label><div class="inp"><input id="fl" type="file" accept="${ACC[kind]}"></div><span class="hint">${x.id && x.kind === kind ? 'اتركه فارغاً للإبقاء على الملف الحالي. ' : ''}${big ? 'بدون حد من التطبيق — الحد هو ما تسمح به خطة التخزين في السيرفر. الملفات الكبيرة تُرفع على أجزاء وتكمل لو انقطع النت.' : 'الصور تُصغَّر تلقائياً.'}</span><div id="up" hidden><div class="bar"><i id="upb" style="width:0%"></i></div><small id="upt"></small> <button type="button" class="chipb" id="upc">إلغاء</button></div></div>`;
+          const f = $('#fl', s.el); if (f) f.onchange = async e => { const fl = e.target.files[0]; if (!fl) return;
+            try {
+              if (kind === 'image') { file = await resizeImage(fl, 1400, false, 0.8); fileName = fl.name; return; }
+              if (!Fl.available()) { toast('رفع الملفات يحتاج اتصالاً بالسيرفر', 'bad'); e.target.value = ''; return; }
+              const up = $('#up', s.el), bar = $('#upb', s.el), tx = $('#upt', s.el), ac = new AbortController(); busy = ac; up.hidden = false; storage = null; $('form .btn[type=submit]', s.el).disabled = true;
+              $('#upc', s.el).onclick = () => ac.abort();
+              try { const r = await Fl.upload(sid, fl, p => { bar.style.width = Math.round(p * 100) + '%'; tx.textContent = Math.round(p * 100) + '% من ' + Fl.human(fl.size); }, ac.signal); storage = r; fileName = fl.name; tx.textContent = 'تم رفع ' + Fl.human(fl.size); toast('تم رفع الملف', 'ok'); }
+              catch (er) { toast(er.message, 'bad'); e.target.value = ''; up.hidden = true; }
+              busy = null; $('form .btn[type=submit]', s.el).disabled = false;
+            } catch { toast('تعذر قراءة الملف', 'bad'); } }; };
+        $$('[data-k]', s.el).forEach(b => b.onclick = () => { kind = b.dataset.k; file = null; storage = null; $$('[data-k]', s.el).forEach(y => y.classList.toggle('on', y === b)); kb(); });
         kb();
-        $('form', s.el).onsubmit = e => { e.preventDefault(); const el = e.target.elements; guard($('form .btn[type=submit]', s.el), async () => { I.saveCurriculum(sid, { id: x.id, kind, title: el.title.value, text: el.text ? el.text.value : '', classId: el.classId.value, date: el.date.value, file, fileName }); closeSheet(); toast('تم الحفظ', 'ok'); draw(); }); };
+        $('form', s.el).onsubmit = e => { e.preventDefault(); const el = e.target.elements; guard($('form .btn[type=submit]', s.el), async () => { if (busy) return toast('انتظر انتهاء رفع الملف', 'warn'); I.saveCurriculum(sid, { id: x.id, kind, title: el.title.value, text: el.text ? el.text.value : '', classId: el.classId.value, date: el.date.value, file, fileName, storage }); if (storage && x.storage && x.storage.path !== storage.path) Fl.remove(x.storage.path).catch(() => {}); closeSheet(); toast('تم الحفظ', 'ok'); draw(); }); };
       };
       draw();
     }

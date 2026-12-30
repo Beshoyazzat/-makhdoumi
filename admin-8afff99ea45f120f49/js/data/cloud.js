@@ -16,9 +16,10 @@ const colsNow = () => (DEV && devOpenFlag ? DEV_REC : REC);
 const arrOf = (d, c) => c === 'subs' ? ((d.platform = d.platform || {}).subs = (d.platform.subs || [])) : (d[c] = d[c] || []);
 const keyOf = (c, it) => c === 'memberships' ? it.serviceId + ':' + it.userId : it.id;
 const svcOf = (c, it) => c === 'services' ? it.id : (it.serviceId || null);
-let lastRec = '1970-01-01T00:00:00Z';
+let lastRec = '1970-01-01T00:00:00Z', recTick = 0;
 
 let lastSig = '', sb = null, ready = false, pulling = false, pushing = false, snap = null, listeners = new Set();
+export const SUPA = { URL, KEY };
 export const enabled = () => CLOUD && !!sb;
 export const client = () => sb;
 export const onPulled = f => { listeners.add(f); return () => listeners.delete(f); };
@@ -93,16 +94,14 @@ export async function pull(fromPush, full) {
     const mine = bk.data.map(toBooking), have = new Set(mine.map(b => b.date + '|' + b.time));
     const others = (ts.data || []).filter(t => !have.has(t.day + '|' + t.slot)).map(t => ({ id: 'x' + t.day + t.slot, appId: '', userId: '', date: t.day, time: t.slot, phone: '', at: 0, other: true }));
     v.bookings = mine.concat(others);
-    const pq = await sb.from('payment_requests').select('*').order('created_at', { ascending: false });
-    if (!pq.error) P.payReqs = pq.data.map(r => ({ id: r.id, userId: r.user_id, userName: (profs[r.user_id] || {}).name || '', userPhone: (profs[r.user_id] || {}).phone || '', serviceId: r.service_id, serviceName: r.service_name, planId: r.plan_id, planName: r.plan_name, price: r.price, method: r.method, company: r.company, fromNumber: r.from_number, holder: r.holder, proof: r.proof, status: r.status, note: r.note, createdAt: Date.parse(r.created_at), decidedAt: r.decided_at ? Date.parse(r.decided_at) : 0 }));
-    const dv = DEV ? await isDeveloper() : false;
-    const okR = await pullRecords(d, full || !snap);
-    await pullMessages(d, profs, au.id);
-    await pullInvites(d);
+    const PQ_COLS = 'id,user_id,service_id,service_name,plan_id,plan_name,price,method,company,from_number,holder,status,note,created_at,decided_at';
+    const loadPay = async () => { const pq = await sb.from('payment_requests').select(DEV ? '*' : PQ_COLS).order('created_at', { ascending: false });
+      if (!pq.error) P.payReqs = pq.data.map(r => ({ id: r.id, userId: r.user_id, userName: (profs[r.user_id] || {}).name || '', userPhone: (profs[r.user_id] || {}).phone || '', serviceId: r.service_id, serviceName: r.service_name, planId: r.plan_id, planName: r.plan_name, price: r.price, method: r.method, company: r.company, fromNumber: r.from_number, holder: r.holder, proof: r.proof, status: r.status, note: r.note, createdAt: Date.parse(r.created_at), decidedAt: r.decided_at ? Date.parse(r.decided_at) : 0 })); };
+    // the independent server reads run together instead of one after another
+    const [, okR] = await Promise.all([loadPay(), pullRecords(d, full || !snap), pullMessages(d, profs, au.id), pullInvites(d)]).then(r => [r[0], r[1]]);
     snap = take();
-    DB.commit(true);
-    const sig = j([d.users.map(u => [u.id, u.name, u.banned]), d.applications, v.bookings, set, recSig(d), P.threads, d.invitations, (P.payReqs || []).map(r => [r.id, r.status, r.note])]);
-    if (sig !== lastSig) { lastSig = sig; listeners.forEach(f => { try { f(); } catch (e) { /* ignore */ } }); }
+    const sig = j([d.users.map(u => [u.id, u.name, u.banned]), d.applications, v.bookings, set, recSig(d), recTick, P.threads, d.invitations, (P.payReqs || []).map(r => [r.id, r.status, r.note])]);
+    if (sig !== lastSig) { lastSig = sig; DB.commit(true); listeners.forEach(f => { try { f(); } catch (e) { /* ignore */ } }); }
     return true;
   } catch (e) { return false; } finally { pulling = false; }
 }
@@ -119,7 +118,7 @@ async function pullRecords(d, full) {
     const r = await sb.from('records').select('*').in('collection', cols).gt('updated_at', since).order('updated_at', { ascending: true }).limit(1000);
     if (r.error) return false;
     for (const row of r.data) {
-      if (!cols.includes(row.collection)) continue;
+      if (!cols.includes(row.collection)) continue; recTick++;
       const a = arrOf(d, row.collection); const i = a.findIndex(x => keyOf(row.collection, x) === row.id);
       if (row.deleted) { if (i >= 0) a.splice(i, 1); } else if (i >= 0) a[i] = row.data; else a.push(row.data);
     }
@@ -129,11 +128,11 @@ async function pullRecords(d, full) {
   return true;
 }
 const recSnap = d => Object.fromEntries(colsNow().map(c => [c, Object.fromEntries(arrOf(d, c).map(it => [keyOf(c, it), j(it)]))]));
-async function pushRecords(d) {
+async function pushRecords(d, nowRecs) {
   const was = snap.recs || {}, errs = [];
   for (const c of colsNow()) {
     const cur = Object.fromEntries(arrOf(d, c).map(it => [keyOf(c, it), it])), old = was[c] || {}, rows = [];
-    for (const [k, it] of Object.entries(cur)) if (old[k] !== j(it)) rows.push({ collection: c, id: k, service_id: svcOf(c, it), data: it, deleted: false });
+    for (const [k, it] of Object.entries(cur)) if (old[k] !== ((nowRecs[c] || {})[k])) rows.push({ collection: c, id: k, service_id: svcOf(c, it), data: it, deleted: false });
     for (const k of Object.keys(old)) if (cur[k] === undefined) { let o = {}; try { o = JSON.parse(old[k]); } catch (e) { /* ignore */ } rows.push({ collection: c, id: k, service_id: svcOf(c, o), data: {}, deleted: true }); }
     for (let i = 0; i < rows.length; i += 100) { const r = await sb.from('records').upsert(rows.slice(i, i + 100), { onConflict: 'collection,id' }); if (r.error) errs.push(r.error.message); }
   }
@@ -223,7 +222,7 @@ export async function push() {
       if (was === undefined) tasks.push(sb.from('payment_requests').insert({ id: r.id, user_id: r.userId, service_id: r.serviceId, service_name: r.serviceName, plan_id: r.planId, plan_name: r.planName, price: r.price, method: r.method, company: r.company || '', from_number: r.fromNumber || '', holder: r.holder || '', proof: r.proof || '' }));
       else if (dev && was !== now.pays[r.id]) tasks.push(sb.from('payment_requests').update({ status: r.status, note: r.note || '' }).eq('id', r.id));
     }
-    const recErr = await pushRecords(d);
+    const recErr = await pushRecords(d, now.recs);
     if (!tasks.length && j(snap.recs) === j(now.recs)) return;
     const res = await Promise.all(tasks);
     const bad = res.find(r => r && r.error) || (recErr.length && { error: { message: recErr[0] } });
@@ -235,6 +234,6 @@ export async function push() {
 let timer = null;
 export function startPolling() {
   if (!sb || timer) return;
-  timer = setInterval(() => { if (!document.hidden) pull(); }, 20000);
+  timer = setInterval(() => { if (!document.hidden) pull(); }, 30000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) pull(); });
 }

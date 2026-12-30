@@ -65,30 +65,6 @@ export function register(reg, go) {
     }
   });
 
-  /* ---------------- reports ---------------- */
-  reg('reports', {
-    access: 'service', perm: 'viewMembers', feature: 'print_pdf', title: 'تقارير PDF', back: true, backTo: 'home',
-    mount(v, ctx) {
-      const sid = ctx.service.id, classes = P.listClasses(sid); let kind = 'att', cls = '';
-      v.innerHTML = `<div class="col" style="gap:14px"><div class="card sect-card"><h2>نوع التقرير</h2><div class="chips"><button class="chipb on" data-k="att">حضور فترة</button><button class="chipb" data-k="mem">قائمة المخدومين</button></div>
-        <div id="rng" class="trio" style="margin-top:12px"><div class="fld"><label for="fr">من</label><div class="inp"><input id="fr" type="date" value="${C.firstAttendanceDate(sid)}" max="${today()}"></div></div><div class="fld"><label for="to">إلى</label><div class="inp"><input id="to" type="date" value="${today()}" max="${today()}"></div></div></div>
-        ${classes.length > 1 || !ctx.scoped ? `<div class="fld"><label>الفصل</label><div class="chips" id="cc"></div></div>` : ''}
-        <button class="btn block" data-go>${icon('chart', 18)} عرض التقرير</button></div><div id="out"></div></div>`;
-      const chips = () => { const c = $('#cc', v); if (!c) return; c.innerHTML = [['', 'الكل'], ...classes.map(x => [x.id, x.name]), ...(ctx.scoped ? [] : [['none', 'استثناء']])].map(([k, t]) => `<button class="chipb ${cls === k ? 'on' : ''}" data-c="${k}">${esc(t)}</button>`).join(''); $$('[data-c]', c).forEach(b => b.onclick = () => { cls = b.dataset.c; chips(); }); };
-      $$('[data-k]', v).forEach(b => b.onclick = () => { kind = b.dataset.k; $$('[data-k]', v).forEach(x => x.classList.toggle('on', x === b)); $('#rng', v).hidden = kind !== 'att'; });
-      $('[data-go]', v).onclick = () => { try {
-        const label = cls ? (classes.find(c => c.id === cls) || { name: 'استثناء' }).name : 'كل الفصول';
-        if (kind === 'att') { const rep = C.attendanceReport(sid, { from: $('#fr', v).value, to: $('#to', v).value, classId: cls });
-          if (!rep.rows.length) return toast('لا يوجد مخدومون في هذا الاختيار', 'warn');
-          showReport($('#out', v), ctx.service, { title: 'تقرير الحضور', sub: `${label} • من ${fmtDate(rep.from)} إلى ${fmtDate(rep.to)}`, head: attHead, rows: attRows(rep), foot: `عدد أيام الخدمة المسجلة: ${rep.days} • متوسط الحضور: ${rep.avg}%` });
-        } else { const rows = C.membersReport(sid, { classId: cls }); if (!rows.length) return toast('لا يوجد مخدومون في هذا الاختيار', 'warn');
-          showReport($('#out', v), ctx.service, { title: 'قائمة المخدومين', sub: `${label} • ${rows.length} مخدوم`, head: ['الاسم', 'الكود', 'الفصل', 'الهاتف', 'ولي الأمر', 'العنوان'], rows: rows.map(r => [r.name, r.code, r.className, r.phone, r.parentPhone || '—', r.address])}); }
-        $('#out', v).scrollIntoView({ behavior: 'smooth' });
-      } catch (e) { toast(e.message, 'bad'); } };
-      $('#rng', v).hidden = false; chips();
-    }
-  });
-
   /* ---------------- archive ---------------- */
   reg('archive', {
     access: 'service', team: true, title: 'الأرشيف', back: true, backTo: 'home',

@@ -29,8 +29,13 @@ export function freshStart() {
 let syncHook = null;
 export const setSyncHook = f => { syncHook = f; };
 /** quiet = a refresh from the server: store locally but do not push it back. */
+let persistT = 0;
+const persist = () => { persistT = 0; try { store.setItem(KEY, JSON.stringify(db)); } catch (e) { /* storage full or blocked: data stays in memory */ } };
+/** Writing the whole database to storage is slow on weak phones, so bursts of changes are saved once (and always on leaving the page). */
+export const flush = () => { if (persistT) { clearTimeout(persistT); persist(); } };
+if (typeof window !== 'undefined') { window.addEventListener('pagehide', flush); document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); }); }
 export function commit(quiet) {
-  try { store.setItem(KEY, JSON.stringify(db)); } catch (e) { /* storage full or blocked: data stays in memory */ }
+  if (!persistT) persistT = setTimeout(persist, 350);
   listeners.forEach(f => f());
   if (!quiet && syncHook) syncHook();
 }

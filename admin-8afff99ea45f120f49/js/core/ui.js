@@ -101,6 +101,7 @@ export function applyPrefs(p) {
   r.setAttribute('data-skin', p.skin || 'blue'); r.setAttribute('data-style', p.style || 'glass'); r.setAttribute('data-density', p.density || 'comfy');
   r.style.setProperty('--card-scale', SCALES[p.cardScale] || 1);
   r.style.setProperty('--icon-scale', SCALES[p.iconScale] || 1);
+  r.style.fontSize = ({ sm: '14px', md: '', lg: '17px', xl: '19px' })[p.fontSize] || '';
   const f = p.font || 'Cairo'; loadFont(f);
   r.style.setProperty('--font', `"${f}","Cairo","Tajawal",Tahoma,system-ui,sans-serif`);
   let bg = 'none';

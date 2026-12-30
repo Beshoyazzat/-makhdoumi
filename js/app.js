@@ -14,6 +14,10 @@ import { register as homePage } from './pages/home.js';
 import { register as accountPages } from './pages/account.js';
 import { register as payPages } from './pages/pay.js';
 import { register as peoplePages } from './pages/people.js';
+import { register as idPages } from './pages/idcard.js';
+import { register as reportPages } from './pages/reports.js';
+import { register as walletPages } from './pages/wallet.js';
+import { register as settingsPages } from './pages/settings.js';
 import { register as attPages } from './pages/attendance.js';
 import { register as teamPages } from './pages/team.js';
 import { register as insightPages } from './pages/insights.js';
@@ -131,7 +135,7 @@ async function render() {
 }
 
 window.addEventListener('hashchange', () => { window.__navCount++; closeSheet(); render(); });
-authPages(reg, go); servicePages(reg, go); homePage(reg, go); accountPages(reg, go); payPages(reg, go); peoplePages(reg, go); attPages(reg, go); teamPages(reg, go); insightPages(reg, go); distPages(reg, go); commPages(reg, go); inboxPage(reg, go); chatPages(reg, go); applyPages(reg, go);
+authPages(reg, go); servicePages(reg, go); homePage(reg, go); accountPages(reg, go); payPages(reg, go); peoplePages(reg, go); idPages(reg, go); reportPages(reg, go); walletPages(reg, go); settingsPages(reg, go); attPages(reg, go); teamPages(reg, go); insightPages(reg, go); distPages(reg, go); commPages(reg, go); inboxPage(reg, go); chatPages(reg, go); applyPages(reg, go);
 
 if (DEV) { const m = await import('./pages/dev.js'); m.register(reg, go); if (sessionStorage.getItem('dev_seed') !== null) { await (await import('./data/demoseed.js')).run(); sessionStorage.removeItem('dev_seed'); } }
 
