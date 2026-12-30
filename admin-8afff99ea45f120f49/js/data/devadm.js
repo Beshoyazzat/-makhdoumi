@@ -7,6 +7,7 @@ import { DEV, DEV_PHONE } from '../config.js';
 const DEV_PHONE_REF = () => DEV_PHONE;
 import { uid, vText, clone, makePass, checkPass } from '../core/util.js';
 import * as Media from '../core/media.js';
+import * as Fl from './files.js';
 import * as Ap from './apply.js';
 
 const need = () => { if (!DEV) throw fail('غير متاح'); return plat(); };
@@ -60,19 +61,24 @@ export function setCardMaint(key, on) { const P = need(); P.maint = P.maint.filt
 export function setCardPrice(key, price, period) { const P = need(); P.cardPrices = P.cardPrices || {}; const v = String(price || '').trim().slice(0, 30); if (!v) delete P.cardPrices[key]; else P.cardPrices[key] = { price: v, period: String(period || '').trim().slice(0, 20) }; DB.commit(); }
 
 /* ads */
-export async function saveAd({ id, title, text, kind, src, file, skippable, skipAfter, duration, active, maxViews, planId }) {
+export async function saveAd({ id, title, text, kind, src, file, skippable, skipAfter, duration, active, maxViews, planId }, onProgress = () => {}) {
   const P = need(); const old = id && P.ads.find(x => x.id === id);
   if (!src && !file && !(old && (old.src || old.mediaId))) throw fail('اختر صورة أو فيديو أو صوتاً للإعلان');
   let mediaId = old ? old.mediaId : undefined, s2 = old ? old.src : '';
-  if (file) { if (file.size > Media.MAX_BYTES) throw fail('الملف أكبر من 1 جيجا'); try { if (mediaId) await Media.del(mediaId); mediaId = await Media.put(file); s2 = ''; } catch (e) { throw fail('تعذر حفظ الملف: ' + (e.message || 'المساحة غير كافية')); } }
+  let srcPath = old ? old.srcPath : undefined;
+  if (file && Fl.available()) {
+    // shared storage: every user's device can play it (the local-only copy never reached other phones)
+    try { const r = await Fl.upload('ads', file, onProgress, undefined, 'ads'); if (srcPath) Fl.remove(srcPath, 'ads').catch(() => {}); if (mediaId) Media.del(mediaId); mediaId = undefined; srcPath = r.path; s2 = Fl.publicUrl('ads', r.path); }
+    catch (e) { throw fail(e.message || 'تعذر رفع الملف'); }
+  } else if (file) { if (file.size > Media.MAX_BYTES) throw fail('الملف أكبر من 1 جيجا'); try { if (mediaId) await Media.del(mediaId); mediaId = await Media.put(file); s2 = ''; } catch (e) { throw fail('تعذر حفظ الملف: ' + (e.message || 'المساحة غير كافية')); } }
   else if (src) { s2 = src; }
-  const rec = { title: String(title || '').trim().slice(0, 60), text: String(text || '').trim().slice(0, 120), kind, src: s2, mediaId, skippable: !!skippable, skipAfter: Math.max(0, Math.min(600, +skipAfter || 0)), duration: +duration > 0 ? Math.max(3, Math.min(600, +duration)) : (kind === 'image' ? 8 : 0), planId: planId || '', active: !!active, maxViews: Math.max(0, Math.min(99, Math.round(+maxViews || 0))) };
+  const rec = { srcPath, title: String(title || '').trim().slice(0, 60), text: String(text || '').trim().slice(0, 120), kind, src: s2, mediaId, skippable: !!skippable, skipAfter: Math.max(0, Math.min(600, +skipAfter || 0)), duration: +duration > 0 ? Math.max(3, Math.min(600, +duration)) : (kind === 'image' ? 8 : 0), planId: planId || '', active: !!active, maxViews: Math.max(0, Math.min(99, Math.round(+maxViews || 0))) };
   let a; if (old) { Object.assign(old, rec); a = old; } else { a = { id: uid(), createdAt: Date.now(), ...rec }; P.ads.push(a); }
   if (rec.active) P.ads.forEach(x => { if (x !== a) x.active = false; });
   DB.commit();
 }
 export function toggleAd(id) { const P = need(); const a = P.ads.find(x => x.id === id); if (!a) return; const on = !a.active; P.ads.forEach(x => { x.active = false; }); a.active = on; DB.commit(); }
-export function deleteAd(id) { const P = need(); const a = P.ads.find(x => x.id === id); if (a && a.mediaId) Media.del(a.mediaId); P.ads = P.ads.filter(a => a.id !== id); DB.commit(); }
+export function deleteAd(id) { const P = need(); const a = P.ads.find(x => x.id === id); if (a && a.mediaId) Media.del(a.mediaId); if (a && a.srcPath) Fl.remove(a.srcPath, 'ads').catch(() => {}); P.ads = P.ads.filter(a => a.id !== id); DB.commit(); }
 export const listAds = () => clone(need().ads);
 
 /* contacts */
