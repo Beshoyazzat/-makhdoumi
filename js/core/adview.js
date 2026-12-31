@@ -13,7 +13,7 @@ export async function showAd(ad, onDone) {
   if (!src) { onDone && onDone(); return () => { }; }
   const plan = ad.planId ? Pl.listPlans().find(p => p.id === ad.planId) : null;
   const el = document.createElement('div'); el.className = 'adv adv2'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'إعلان');
-  const media = ad.kind === 'video' ? `<video src="${src}" playsinline preload="auto"></video>` : ad.kind === 'audio' ? `<div class="wave"><i></i><i></i><i></i><i></i><i></i></div><audio src="${src}" preload="auto"></audio>` : `<img src="${src}" alt="">`;
+  const media = ad.kind === 'video' ? `<video src="${src}" playsinline webkit-playsinline preload="auto" disablepictureinpicture></video>` : ad.kind === 'audio' ? `<div class="wave"><i></i><i></i><i></i><i></i><i></i></div><audio src="${src}" preload="auto"></audio>` : `<img src="${src}" alt="">`;
   el.innerHTML = `<div class="adtop"><span class="adtag">إعلان</span><span class="grow"></span>${ad.kind !== 'image' ? `<button class="adbtn" data-snd aria-label="الصوت" hidden>${icon('bell', 16)} <span>تشغيل الصوت</span></button>` : ''}${ad.skippable ? '<button class="adbtn skip" data-skip hidden>تخطي</button>' : ''}</div>
     <div class="adstage">
       ${ad.title ? `<div class="adhead"><h2>${esc(ad.title)}</h2></div>` : ''}
@@ -29,7 +29,9 @@ export async function showAd(ad, onDone) {
   let dur = +ad.duration > 0 ? +ad.duration : 0, done = false, t0 = Date.now();
   const close = () => { if (done) return; done = true; clearInterval(tm); if (mv) { try { mv.pause(); } catch { /* ignore */ } } el.classList.add('out'); setTimeout(() => { el.remove(); onDone && onDone(); }, 350); };
   if (mv) {
-    mv.onloadedmetadata = () => { if (!dur && isFinite(mv.duration)) dur = Math.ceil(mv.duration); };
+    const bad = () => { if (ad.kind !== 'video' || el.querySelector('.adbad')) return; const d = document.createElement('div'); d.className = 'adbad'; d.innerHTML = icon('camera', 26) + '<b>تعذّر عرض الصورة</b><small>صيغة الفيديو غير مدعومة على هذا الجهاز (مثل HEVC/MOV). يُفضّل رفعه بصيغة MP4 H.264.</small>'; el.querySelector('.adframe').appendChild(d); };
+    mv.onerror = bad;
+    mv.onloadedmetadata = () => { if (!dur && isFinite(mv.duration)) dur = Math.ceil(mv.duration); if (ad.kind === 'video' && !mv.videoWidth) bad(); };
     mv.onended = () => { if (!+ad.duration) close(); else { mv.currentTime = 0; mv.play().catch(() => { }); } };
     const start = () => mv.play().then(() => { t0 = Date.now(); snd.hidden = true; }).catch(() => { mv.muted = true; mv.play().catch(() => { }); snd.hidden = false; });
     snd.onclick = () => { mv.muted = false; mv.currentTime = 0; mv.play().then(() => { snd.hidden = true; }).catch(() => { }); };

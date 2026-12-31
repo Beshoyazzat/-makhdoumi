@@ -79,33 +79,46 @@ export function register(reg, go) {
 
   function scan(sid, onChange) {
     if (localPref.get('cam_ok', '') === '1') return openCam(sid, onChange);
-    const s = sheet(`<div class="col" style="align-items:center;text-align:center;gap:12px"><span class="qic" style="background:var(--g-green)">${icon('camera', 28)}</span><h3 style="margin:0">السماح بفتح الكاميرا؟</h3><p class="sub">تُستخدم الكاميرا لقراءة باركود المخدوم وتسجيل حضوره فقط. لا يتم حفظ أي صورة.</p>
+    const s = sheet(`<div class="col" style="align-items:center;text-align:center;gap:12px"><span class="qic" style="background:var(--g-green)">${icon('camera', 28)}</span><h3 style="margin:0">السماح بفتح الكاميرا؟</h3><p class="sub">تُستخدم الكاميرا لقراءة كود QR الخاص بالمخدوم وتسجيل حضوره فقط. لا يتم حفظ أي صورة.</p>
       <button class="btn block" data-allow>${icon('check', 18)} سماح وفتح الكاميرا</button><button class="btn glass block" data-deny>رفض</button></div>`);
     $('[data-allow]', s.el).onclick = () => { localPref.set('cam_ok', '1'); closeSheet(); openCam(sid, onChange); };
     $('[data-deny]', s.el).onclick = () => { closeSheet(); toast('تم رفض الكاميرا. تقدر تسجل الحضور بالكود أو بالاسم.', 'warn'); };
   }
   function openCam(sid, onChange) {
-    let stream = null, timer = null, last = '', lastAt = 0;
-    const stop = () => { clearInterval(timer); if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; };
-    const s = sheet(`<h3>مسح الباركود</h3><div class="scan" id="scanbox"><video id="vid" playsinline muted></video><div class="scan-line"></div></div><div class="scan-res" id="sres" aria-live="polite"></div><p class="sub" id="smsg" style="margin-top:8px;text-align:center">جارٍ تشغيل الكاميرا…</p><button class="btn glass block" data-x style="margin-top:10px">إغلاق</button>`, { onClose: () => { stop(); onChange(); } });
+    let stream = null, raf = 0, stopped = false, last = '', lastAt = 0, torchOn = false;
+    const stop = () => { stopped = true; cancelAnimationFrame(raf); if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; };
+    const s = sheet(`<h3>مسح كود المخدوم</h3><div class="scan" id="scanbox"><video id="vid" playsinline muted></video><div class="scan-line"></div></div><div class="scan-res" id="sres" aria-live="polite"></div><p class="sub" id="smsg" style="margin-top:8px;text-align:center">جارٍ تشغيل الكاميرا…</p><div class="row" style="gap:8px;margin-top:10px"><button class="btn glass grow" data-torch hidden>${icon('sun', 16)} الفلاش</button><button class="btn glass grow" data-x>إغلاق</button></div>`, { onClose: () => { stop(); onChange(); } });
     $('[data-x]', s.el).onclick = closeSheet;
     const msg = (t, bad) => { const m = $('#smsg', s.el); if (m) { m.textContent = t; m.style.color = bad ? 'var(--red)' : 'var(--muted)'; } };
     const flash = (ok, text) => { const b = $('#scanbox', s.el), r = $('#sres', s.el); if (!b) return; b.classList.remove('ok', 'bad'); void b.offsetWidth; b.classList.add(ok ? 'ok' : 'bad'); r.className = 'scan-res ' + (ok ? 'ok' : 'bad'); r.innerHTML = `${icon(ok ? 'check' : 'x', 18)}<span>${esc(text)}</span>`; };
+    const handle = raw => {
+      const code = String(raw || '').trim(); if (!code || (code === last && Date.now() - lastAt < 2500)) return; last = code; lastAt = Date.now();
+      try { const m = A.markByCode(sid, day, code); beep(); if (navigator.vibrate) navigator.vibrate(60); flash(true, 'تم تسجيل حضور ' + m.name); }
+      catch (er) { beep(false); if (navigator.vibrate) navigator.vibrate([80, 60, 80]); flash(false, er.message); }
+    };
     (async () => {
-      if (!('BarcodeDetector' in window)) return msg('هذا المتصفح لا يدعم مسح الباركود. استخدم كتابة الكود أو افتح التطبيق في Chrome على الموبايل.', true);
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return msg('الكاميرا غير متاحة هنا.', true);
-      try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false }); }
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return msg('الكاميرا غير متاحة هنا. افتح الموقع من متصفح الموبايل.', true);
+      try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } }, audio: false }); }
       catch { localPref.set('cam_ok', ''); return msg('لم يتم السماح بالكاميرا. فعّل الإذن من إعدادات المتصفح ثم أعد المحاولة.', true); }
       const vid = $('#vid', s.el); if (!vid) return stop(); vid.srcObject = stream; await vid.play().catch(() => 0);
-      const det = new BarcodeDetector({ formats: ['code_128'] }); msg('وجّه الكاميرا نحو باركود المخدوم');
-      timer = setInterval(async () => {
+      const track = stream.getVideoTracks()[0], caps = (track.getCapabilities && track.getCapabilities()) || {};
+      try { if (caps.focusMode && caps.focusMode.includes('continuous')) await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch { /* optional */ }
+      const tb = $('[data-torch]', s.el); if (caps.torch && tb) { tb.hidden = false; tb.onclick = async () => { torchOn = !torchOn; try { await track.applyConstraints({ advanced: [{ torch: torchOn }] }); } catch { torchOn = false; } }; }
+      // native detector when the browser has it (fast), otherwise the jsQR decoder is loaded once
+      let native = null, jsqr = null, cv = null, cx = null;
+      if ('BarcodeDetector' in window) { try { native = new BarcodeDetector({ formats: ['qr_code', 'code_128'] }); } catch { native = null; } }
+      if (!native) { try { jsqr = (await import('https://cdn.jsdelivr.net/npm/jsqr@1.4.0/+esm')).default; cv = document.createElement('canvas'); cx = cv.getContext('2d', { willReadFrequently: true }); } catch { return msg('تعذر تحميل قارئ الكود. اكتب الكود يدوياً أو جرّب Chrome.', true); } }
+      msg('وجّه الكاميرا نحو كود QR الخاص بالمخدوم'); let busy = false, tAt = 0;
+      const loop = async now => {
+        if (stopped) return; raf = requestAnimationFrame(loop);
+        if (busy || now - tAt < 90 || vid.readyState < 2) return; tAt = now; busy = true;
         try {
-          const r = await det.detect(vid); if (!r.length) return;
-          const code = r[0].rawValue; if (code === last && Date.now() - lastAt < 2500) return; last = code; lastAt = Date.now();
-          try { const m = A.markByCode(sid, day, code); beep(); flash(true, 'تم تسجيل حضور ' + m.name); }
-          catch (er) { beep(false); flash(false, er.message); }
+          if (native) { const r = await native.detect(vid); if (r.length) handle(r[0].rawValue); }
+          else { const w = Math.min(640, vid.videoWidth), h = Math.round(w * vid.videoHeight / vid.videoWidth); cv.width = w; cv.height = h; cx.drawImage(vid, 0, 0, w, h); const q = jsqr(cx.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: 'dontInvert' }); if (q) handle(q.data); }
         } catch { /* frame not ready */ }
-      }, 300);
+        busy = false;
+      };
+      raf = requestAnimationFrame(loop);
     })();
   }
 

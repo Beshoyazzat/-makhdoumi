@@ -17,41 +17,39 @@ function fit(c, text, maxW, size, weight = 700, min = 22) { let s = size; do { c
 export async function drawCard(m, service, classLabel) {
   try { await Promise.all([document.fonts.load('700 30px Cairo'), document.fonts.load('400 30px Cairo')]); } catch {}
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d'); c.direction = 'rtl'; c.textBaseline = 'alphabetic';
-  // white card with a navy frame and gold inner line
+  const FONT = 'Cairo, Tahoma, sans-serif', NAVY = '#0f2347', GOLD = '#d9b45f';
+  // white card, navy frame, thin gold inner line
   rr(c, 0, 0, W, H, 36); c.fillStyle = '#fff'; c.fill();
   c.save(); rr(c, 0, 0, W, H, 36); c.clip();
-  const bg = c.createLinearGradient(0, 0, W, 0); bg.addColorStop(0, '#0f2347'); bg.addColorStop(1, '#1d4f9e'); c.fillStyle = bg; c.fillRect(0, 0, W, 26); c.fillRect(0, H - 26, W, 26);
-  c.fillStyle = '#d9b45f'; c.fillRect(0, 26, W, 5); c.fillRect(0, H - 31, W, 5);
-  c.restore();
-  rr(c, 0, 0, W, H, 36); c.lineWidth = 12; c.strokeStyle = '#0f2347'; c.stroke();
-  rr(c, 22, 22, W - 44, H - 44, 26); c.lineWidth = 2; c.strokeStyle = '#d9b45f'; c.stroke();
-  c.save(); c.translate(0, 8);
-  // photo (right side)
-  const px = W - 70 - 125, py = 80, pr = 125;
-  c.save(); c.beginPath(); c.arc(px, py + pr, pr, 0, Math.PI * 2); c.closePath(); c.clip();
+  const bg = c.createLinearGradient(0, 0, W, 0); bg.addColorStop(0, NAVY); bg.addColorStop(1, '#1d4f9e'); c.fillStyle = bg; c.fillRect(0, 0, W, 118); c.fillRect(0, H - 22, W, 22);
+  c.fillStyle = GOLD; c.fillRect(0, 118, W, 5); c.fillRect(0, H - 27, W, 5); c.restore();
+  rr(c, 0, 0, W, H, 36); c.lineWidth = 12; c.strokeStyle = NAVY; c.stroke();
+  // header: site logo (right), service name (centre, featured), card label (left)
+  const logo = await loadImg('icons/logo.png');
+  rr(c, W - 38 - 76, 20, 76, 76, 18); c.fillStyle = '#fff'; c.fill(); if (logo) { c.save(); rr(c, W - 38 - 76, 20, 76, 76, 18); c.clip(); c.drawImage(logo, W - 38 - 76, 20, 76, 76); c.restore(); }
+  c.textAlign = 'right'; c.fillStyle = '#fff'; fit(c, 'خدمة ' + (service.name || ''), 560, 46, 700, 26); c.fillText('خدمة ' + (service.name || ''), W - 38 - 76 - 22, 72);
+  c.textAlign = 'left'; c.fillStyle = '#f1d58f'; c.font = `700 24px ${FONT}`; c.direction = 'ltr'; c.fillText('MEMBER ID', 44, 70); c.direction = 'rtl';
+  // right column: photo, then name and class under it
+  const cx = 735, pw = 200, ph = 232, py = 146;
+  c.save(); rr(c, cx - pw / 2, py, pw, ph, 30); c.clip();
   const img = await loadImg(m.photo);
-  if (img) { const s = Math.max(pr * 2 / img.width, pr * 2 / img.height), w = img.width * s, h = img.height * s; c.drawImage(img, px - w / 2, py + pr - h / 2, w, h); }
-  else { c.fillStyle = '#e8eefb'; c.fillRect(px - pr, py, pr * 2, pr * 2); c.fillStyle = '#0f2347'; c.font = '700 120px Cairo, Tahoma, sans-serif'; c.textAlign = 'center'; c.fillText(String(m.name || '?').trim().charAt(0), px, py + pr + 42); }
-  c.restore(); c.beginPath(); c.arc(px, py + pr, pr + 5, 0, Math.PI * 2); c.lineWidth = 7; c.strokeStyle = '#0f2347'; c.stroke();
-  c.beginPath(); c.arc(px, py + pr, pr + 13, 0, Math.PI * 2); c.lineWidth = 3; c.strokeStyle = '#d9b45f'; c.stroke();
-  // text block
-  const tx = px - pr - 40, tw = tx - 385; c.textAlign = 'right';
-  c.fillStyle = '#000'; fit(c, m.name, tw, 58, 700, 30); c.fillText(m.name, tx, 140);
-  c.fillStyle = '#1b3a73'; fit(c, service.church || '', tw, 32, 700, 20); c.fillText(service.church || '', tx, 198);
-  c.fillStyle = '#000'; fit(c, 'خدمة ' + (service.name || ''), tw, 30, 400, 20); c.fillText('خدمة ' + (service.name || ''), tx, 243);
-  const cl = classLabel || 'استثناء'; c.font = '700 28px Cairo, Tahoma, sans-serif'; const cw = c.measureText(cl).width + 56;
-  rr(c, tx - cw, 270, cw, 50, 25); c.fillStyle = '#f6efd9'; c.fill(); c.lineWidth = 2; c.strokeStyle = '#d9b45f'; c.stroke(); c.fillStyle = '#000'; c.textAlign = 'center'; c.fillText(cl, tx - cw / 2, 306);
-  // QR (left)
-  const qm = qrMatrix(m.code), n = qm.length, q = 2, qs = 250, cell = Math.floor(qs / (n + q * 2)), qd = cell * (n + q * 2), qx = 78, qy = 84;
-  rr(c, qx - 12, qy - 12, qd + 24, qd + 24, 18); c.lineWidth = 4; c.strokeStyle = '#0f2347'; c.stroke(); c.fillStyle = '#000';
+  if (img) { const k = Math.max(pw / img.width, ph / img.height), w = img.width * k, h = img.height * k; c.drawImage(img, cx - w / 2, py + ph / 2 - h / 2, w, h); }
+  else { c.fillStyle = '#e8eefb'; c.fillRect(cx - pw / 2, py, pw, ph); c.fillStyle = NAVY; c.font = `700 120px ${FONT}`; c.textAlign = 'center'; c.fillText(String(m.name || '?').trim().charAt(0), cx, py + ph / 2 + 42); }
+  c.restore(); rr(c, cx - pw / 2, py, pw, ph, 30); c.lineWidth = 6; c.strokeStyle = NAVY; c.stroke(); rr(c, cx - pw / 2 - 9, py - 9, pw + 18, ph + 18, 38); c.lineWidth = 3; c.strokeStyle = GOLD; c.stroke();
+  c.textAlign = 'center'; c.fillStyle = '#000'; fit(c, m.name, 440, 50, 700, 28); c.fillText(m.name, cx, py + ph + 62);
+  const cl = classLabel || 'استثناء'; c.font = `700 26px ${FONT}`; const cw = c.measureText(cl).width + 50;
+  rr(c, cx - cw / 2, py + ph + 80, cw, 46, 23); c.fillStyle = '#f6efd9'; c.fill(); c.lineWidth = 2; c.strokeStyle = GOLD; c.stroke(); c.fillStyle = '#000'; c.fillText(cl, cx, py + ph + 113);
+  // left column: QR + code
+  const qm = qrMatrix(m.code), n = qm.length, q = 2, cell = Math.floor(285 / (n + q * 2)), qd = cell * (n + q * 2), qx = 275 - qd / 2, qy = 150;
+  rr(c, qx - 12, qy - 12, qd + 24, qd + 24, 18); c.lineWidth = 4; c.strokeStyle = NAVY; c.stroke(); c.fillStyle = '#000';
   qm.forEach((row, y) => row.forEach((v, x) => { if (v) c.fillRect(qx + (x + q) * cell, qy + (y + q) * cell, cell, cell); }));
-  c.fillStyle = '#000'; c.font = '700 40px Cairo, Tahoma, sans-serif'; c.textAlign = 'center'; c.direction = 'ltr'; c.fillText(m.code, qx + qd / 2, qy + qd + 62); c.direction = 'rtl';
-  c.fillStyle = '#000'; c.font = '400 24px Cairo, Tahoma, sans-serif'; c.fillText('كود المخدوم', qx + qd / 2, qy + qd + 96);
-  c.restore();
-  // divider + footer
-  c.fillStyle = '#d9b45f'; c.fillRect(70, H - 100, W - 140, 2);
-  c.fillStyle = '#000'; c.font = '400 24px Cairo, Tahoma, sans-serif'; c.textAlign = 'right'; c.fillText('بواسطة مخدومي', W - 70, H - 58);
-  c.textAlign = 'left'; c.direction = 'ltr'; c.fillText('mokhdomi.com', 70, H - 58);
+  c.textAlign = 'center'; c.direction = 'ltr'; c.font = `700 46px ${FONT}`; c.fillText(m.code, 275, qy + qd + 62); c.direction = 'rtl';
+  c.font = `400 24px ${FONT}`; c.fillStyle = '#333'; c.fillText('كود المخدوم', 275, qy + qd + 96);
+  // church above the footer strip
+  c.fillStyle = '#1b3a73'; fit(c, service.church || '', W - 160, 34, 700, 22); c.textAlign = 'center'; c.fillText(service.church || '', W / 2, H - 92);
+  c.fillStyle = GOLD; c.fillRect(70, H - 76, W - 140, 2);
+  c.fillStyle = '#000'; c.font = `400 22px ${FONT}`; c.textAlign = 'right'; c.fillText('بواسطة مخدومي', W - 70, H - 42);
+  c.textAlign = 'left'; c.direction = 'ltr'; c.fillText('mokhdomi.com', 70, H - 42);
   return cv;
 }
 

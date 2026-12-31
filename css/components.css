@@ -677,3 +677,20 @@ input[type=file]{max-width:100%;min-width:0;width:100%;font-size:.85rem}
 .set-group .set-sec{border:0;border-radius:0;background:none;padding:14px 16px}.set-group .set-sec+.set-sec{border-top:1px solid var(--line)}
 .set-group .set-sec .chev{color:var(--muted)}
 .ico.blue{background:var(--primary-soft);color:var(--primary)}
+
+/* ad video: always give the frame real width/height so the picture never collapses */
+.adv2 .adframe{width:100%;min-height:180px}
+.adv2 .adframe video{width:100%;height:auto;min-height:180px;background:#000}
+.adbad{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:16px;text-align:center;background:#0b121a;color:#fff}
+.adbad small{color:#cfd9e2;line-height:1.7}
+/* inbox: newest message as a clean reading page */
+.msgpage{max-width:560px;margin:0 auto;padding:22px 20px;border-radius:20px;background:var(--surface-solid);border:1px solid var(--line)}
+.msgpage h2{margin:0 0 14px;font-size:1.25rem;line-height:1.5}
+.msgpage .mp-body{margin:0;line-height:2;font-size:1.02rem;white-space:pre-wrap;color:var(--fg)}
+.msgpage .mp-time{display:block;margin-top:18px;font-size:.72rem;color:var(--muted);opacity:.75}
+
+.ct-hero{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;padding:20px 14px;border-radius:22px;background:linear-gradient(135deg,#10264d,#1b3f7a);color:#fff}
+.ct-hero small{color:#cfdcf2}.ct-logo{width:54px;height:54px;border-radius:16px;background:#fff;display:grid;place-items:center;overflow:hidden}.ct-logo img{width:40px;height:40px;object-fit:contain}
+.ct-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.ct-btn{display:flex;flex-direction:column;align-items:center;gap:4px;padding:16px 10px;border-radius:18px;color:#fff;text-decoration:none;text-align:center}
+.ct-btn small{opacity:.9;direction:ltr}.ct-btn.wa{background:linear-gradient(135deg,#1faa5a,#128a45)}.ct-btn.ph{background:linear-gradient(135deg,#2f6fe0,#1e4fb0)}
