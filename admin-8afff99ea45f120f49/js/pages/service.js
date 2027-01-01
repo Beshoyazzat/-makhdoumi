@@ -4,13 +4,28 @@ import { icon } from '../core/icons.js';
 import { field, guard, toast } from '../core/ui.js';
 import * as Svc from '../data/services.js';
 import * as Auth from '../data/auth.js';
+import * as Ap from '../data/apply.js';
 
 export function register(reg, go) {
+  /* first screen after creating an account: create a service or join one with an invite code */
+  reg('start', {
+    access: 'auth', title: 'ابدأ خدمتك', notabs: true,
+    mount(v) {
+      if (Svc.myServices().length) return go('choose-service');
+      const u = Auth.validate().user;
+      v.innerHTML = `<div class="col st-wrap"><div class="st-hi"><b>أهلاً ${esc((u && u.name || '').split(' ')[0] || '')}</b><small>اختر كيف تريد أن تبدأ في مخدومي</small></div>
+        <button class="st-card a" data-new><span class="st-ic">${icon('church', 30)}</span><b>إنشاء خدمة جديدة</b><small>أنت مسؤول الخدمة، وتضيف الفصول والخدام والمخدومين</small></button>
+        <button class="st-card b" data-join><span class="st-ic">${icon('link', 30)}</span><b>الانضمام كخادم بكود دعوة</b><small>معك كود من مسؤول الخدمة؟ اكتبه وادخل خدمتك</small></button></div>`;
+      v.querySelector('[data-new]').onclick = () => go(Ap.gate() ? 'apply' : 'new-service');
+      v.querySelector('[data-join]').onclick = () => go('join');
+    }
+  });
+
   reg('choose-service', {
     access: 'auth', title: 'اختيار الخدمة',
     mount(v) {
       const list = Svc.myServices();
-      if (!list.length) return go('apply');
+      if (!list.length) return go('start');
       v.innerHTML = `<div class="col"><h2>اختر الخدمة</h2><div class="list">${list.map(s => `<button class="item" data-id="${s.id}"><span class="ico violet">${icon('church', 22)}</span><span class="t">${esc(s.name)}<small>${esc(s.church)} • ${Svc.ROLES[s.role]}</small></span><span class="chev">${icon('left', 18)}</span></button>`).join('')}
         <button class="item" data-new><span class="ico green">${icon('plus', 22)}</span><span class="t">إنشاء خدمة جديدة</span></button><button class="item" data-join><span class="ico orange">${icon('mail', 22)}</span><span class="t">لدي كود دعوة</span></button></div></div>`;
       $('[data-join]', v).onclick = () => go('join');

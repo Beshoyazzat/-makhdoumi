@@ -722,3 +722,16 @@ input[type=file]{max-width:100%;min-width:0;width:100%;font-size:.85rem}
 .ml-end{display:flex;flex-direction:column;align-items:center;gap:6px;flex:none}.ml-end .nv-dot{position:static}
 .pf-qr{width:170px;max-width:100%;background:#fff;padding:8px;border-radius:12px;margin:0 auto 6px}.pf-qr svg{display:block;width:100%;height:auto}
 .nv-search[hidden],.ml-n[hidden]{display:none!important}.nv-search{min-height:0}
+
+/* ---- welcome + start + connection bar ---- */
+.wc-cards{display:flex;flex-direction:column;gap:14px;width:100%;max-width:420px;margin:22px auto 0}
+.wc-card,.st-card{display:flex;align-items:center;gap:14px;padding:20px 18px;border-radius:24px;border:0;color:#fff;font:inherit;text-align:start;cursor:pointer;box-shadow:0 14px 34px rgba(0,0,0,.28);position:relative;overflow:hidden}
+.wc-card.in{background:linear-gradient(135deg,#2563eb,#38bdf8)}.wc-card.up{background:linear-gradient(135deg,#b8862b,#f0c766);color:#2a1c04}
+.wc-ic,.st-ic{width:56px;height:56px;border-radius:18px;background:rgba(255,255,255,.22);display:grid;place-items:center;flex:none}
+.wc-t{flex:1;display:flex;flex-direction:column;gap:2px}.wc-t b{font-size:1.15rem}.wc-t small{opacity:.85}
+.st-wrap{max-width:460px;margin:0 auto;gap:14px}.st-hi{display:flex;flex-direction:column;gap:4px;text-align:center;margin:8px 0 6px}.st-hi b{font-size:1.4rem}.st-hi small{color:var(--muted)}
+.st-card{flex-direction:column;align-items:flex-start;gap:8px;padding:22px 20px}.st-card b{font-size:1.2rem}.st-card small{opacity:.9;line-height:1.7}
+.st-card.a{background:linear-gradient(135deg,#1d4fd8,#2fb7f0)}.st-card.b{background:linear-gradient(135deg,#0f8f63,#34d399)}
+#netbar{position:fixed;top:env(safe-area-inset-top,0px);inset-inline:0;z-index:300;display:flex;align-items:center;gap:10px;padding:9px 14px;background:#b42318;color:#fff;font-size:.82rem;line-height:1.5}
+#netbar span{flex:1}#netbar button{border:0;border-radius:10px;padding:6px 12px;background:#fff;color:#b42318;font:700 .78rem var(--font);cursor:pointer}
+.wc-card small,.st-card small,.wc-t small{color:inherit!important;opacity:.9}

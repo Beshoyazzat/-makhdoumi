@@ -102,8 +102,9 @@ export async function pull(fromPush, full) {
     snap = take();
     const sig = j([d.users.map(u => [u.id, u.name, u.banned]), d.applications, v.bookings, set, recSig(d), recTick, P.threads, d.invitations, (P.payReqs || []).map(r => [r.id, r.status, r.note])]);
     if (sig !== lastSig) { lastSig = sig; DB.commit(true); listeners.forEach(f => { try { f(); } catch (e) { /* ignore */ } }); }
+    setConn(true);
     return true;
-  } catch (e) { return false; } finally { pulling = false; }
+  } catch (e) { setConn(false); return false; } finally { pulling = false; }
 }
 
 
@@ -231,9 +232,13 @@ export async function push() {
   } catch (e) { window.dispatchEvent(new CustomEvent('cloud-error', { detail: String(e && e.message) })); }
   finally { const again = pushing === 'again'; pushing = false; if (again) push(); }
 }
+let conn = true;
+function setConn(ok) { if (conn === ok) return; conn = ok; window.dispatchEvent(new CustomEvent('cloud-conn', { detail: ok })); }
+export const connected = () => conn && (typeof navigator === 'undefined' || navigator.onLine !== false);
 let timer = null;
 export function startPolling() {
   if (!sb || timer) return;
-  timer = setInterval(() => { if (!document.hidden) pull(); }, 30000);
+  timer = setInterval(() => { if (!document.hidden && navigator.onLine !== false) pull(); }, 30000 + Math.floor(Math.random() * 10000));   // jitter: thousands of phones never hit the server at the same second
+  window.addEventListener('online', () => pull());
   document.addEventListener('visibilitychange', () => { if (!document.hidden) pull(); });
 }

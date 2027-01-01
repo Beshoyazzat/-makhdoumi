@@ -12,16 +12,26 @@ export function register(reg, go) {
     access: 'public', shell: false, title: 'مخدومي',
     async mount(v) {
       document.querySelectorAll('.cine').forEach(x => x.remove()); v.innerHTML = '';
-      const S = Pl.getSplash(), next = () => { if (['', '#splash'].includes(location.hash)) go(Auth.validate().user ? 'home' : 'login'); };
+      const S = Pl.getSplash(), next = () => { if (['', '#splash'].includes(location.hash)) go(Auth.validate().user ? 'home' : 'welcome'); };
       if (S.style === 'none') return next();
       const cin = document.createElement('div'); cin.className = 'cine ' + (S.style === 'simple' ? 'simple' : '');
       const mark = S.logo ? `<span class="logo img"><img src="${S.logo}" alt=""></span>` : `<span class="logo">${'<img src="icons/logo.png" alt="مخدومي">'}</span>`;
       cin.innerHTML = S.style === 'simple' ? `<div style="position:relative">${mark}<h1>مخدومي</h1>${S.tagline ? `<p>${esc(S.tagline)}</p>` : ''}</div>` : `<div class="rays"></div><div class="stars"></div><div class="glow"></div><div style="position:relative">${mark}<h1>مخدومي</h1>${S.tagline ? `<p>${esc(S.tagline)}</p>` : ''}</div>${S.verse ? `<div class="verse">${esc(S.verse)}</div>` : ''}<button class="skip" data-skip>تخطي</button>`; document.body.appendChild(cin);
       const first = !sessionStorage.getItem('cine');
-      const done = () => { try { sessionStorage.setItem('cine', '1'); } catch { /* ignore */ } cin.classList.add('out'); setTimeout(() => { cin.remove(); if (['', '#splash'].includes(location.hash)) go(Auth.validate().user ? 'home' : 'login'); }, 450); };
+      const done = () => { try { sessionStorage.setItem('cine', '1'); } catch { /* ignore */ } cin.classList.add('out'); setTimeout(() => { cin.remove(); if (['', '#splash'].includes(location.hash)) go(Auth.validate().user ? 'home' : 'welcome'); }, 450); };
       let fin = false; const once = () => { if (!fin) { fin = true; done(); } };
       const sk = cin.querySelector('[data-skip]'); if (sk) sk.onclick = once; else cin.onclick = once;
       await sleep(S.style === 'simple' ? 1800 : first ? 3600 : 1200); once();
+    }
+  });
+
+  reg('welcome', {
+    access: 'public', shell: false, redirectIfAuth: true, title: 'مخدومي',
+    mount(v) {
+      v.innerHTML = `<section class="auth wc">${brand('إدارة خدمتك الكنسية في مكان واحد')}
+        <div class="wc-cards"><button class="wc-card in" data-in><span class="wc-ic">${icon('user', 28)}</span><span class="wc-t"><b>تسجيل الدخول</b><small>لديّ حساب بالفعل</small></span>${icon('left', 18)}</button>
+        <button class="wc-card up" data-up><span class="wc-ic">${icon('userplus', 28)}</span><span class="wc-t"><b>إنشاء حساب جديد</b><small>ابدأ خدمتك أو انضم لخدمة بكود دعوة</small></span>${icon('left', 18)}</button></div></section>`;
+      v.querySelector('[data-in]').onclick = () => go('login'); v.querySelector('[data-up]').onclick = () => go('signup');
     }
   });
 

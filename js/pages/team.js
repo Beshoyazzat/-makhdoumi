@@ -128,7 +128,7 @@ export function register(reg, go) {
 
   /* ---------- join by invitation ---------- */
   reg('join', {
-    access: 'auth', title: 'لدي كود دعوة', back: true, backTo: 'choose-service',
+    access: 'auth', title: 'لدي كود دعوة', back: true, backTo: 'start',
     mount(v) {
       v.innerHTML = `<form class="card form narrow" novalidate><h2>الانضمام لخدمة</h2><p class="sub">اكتب كود الدعوة (6 خانات) اللي وصلك من أمين الخدمة. الكود صالح 5 دقائق.</p>
         ${field({ label: 'كود الدعوة', name: 'code', ltr: true, ic: 'link', ph: 'XXXXXX' })}<button class="btn block" type="submit">انضمام</button></form>`;
