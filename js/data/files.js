@@ -7,7 +7,7 @@ const CHUNK = 6 * 1024 * 1024;
 export const available = () => !!client();
 const safe = n => String(n || 'file').normalize('NFKD').replace(/[^\p{L}\p{N}._-]+/gu, '_').slice(-80) || 'file';
 export const human = b => b >= 1073741824 ? (b / 1073741824).toFixed(2) + ' جيجا' : b >= 1048576 ? (b / 1048576).toFixed(1) + ' ميجا' : Math.max(1, Math.round(b / 1024)) + ' كيلو';
-const friendly = m => /exceed|too large|maximum|413|size/i.test(String(m)) ? 'حجم الملف أكبر من الحد المسموح المسموح حالياً الحالية. ارفع الحد من إعدادات التخزين في Supabase أو قسّم الملف' : /row-level|policy|403|unauthor/i.test(String(m)) ? 'ليست لديك صلاحية رفع الملفات في هذه الخدمة' : 'تعذر رفع الملف، تأكد من الاتصال وحاول مرة أخرى';
+const friendly = m => /exceed|too large|maximum|413|size/i.test(String(m)) ? 'حجم الملف أكبر من الحد المسموح حالياً' : String(m || 'تعذر رفع الملف');
 /** Uploads `file` for a service. Resolves { path, size, mime }. onProgress(0..1). */
 export async function upload(sid, file, onProgress = () => {}, signal, bucket = BUCKET) {
   const sb = client(); if (!sb) throw Object.assign(new Error('رفع الملفات يحتاج اتصالاً بالإنترنت'), { user: true });
