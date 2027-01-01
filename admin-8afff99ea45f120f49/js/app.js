@@ -1,6 +1,8 @@
 // App shell: router, sticky header, footer, guards, PWA hooks.
 import { $, esc, initial } from './core/util.js';
 import { icon } from './core/icons.js';
+import * as Sfx from './core/sfx.js';
+import * as Att from './data/attendance.js';
 import { setBgLookup } from './core/ui.js';
 import * as BgFx from './core/bgfx.js';
 import { register as bgPages } from './pages/bgs.js';
@@ -35,6 +37,7 @@ import { register as applyPages } from './pages/apply.js';
 import { register as distPages } from './pages/distributions.js';
 
 setBgLookup(id => Pl.getBackground(id), BgFx);
+const AttW = d => Att.weekdayName(d);
 const routes = {};
 export const reg = (name, def) => { routes[name] = def; };
 export function go(name) { if (location.hash === '#' + name) render(); else location.hash = name; }
@@ -197,6 +200,34 @@ async function onboard() {
   } catch { /* ignore */ }
 }
 
+/* ---- sounds + service-day reminder (in-app; the page must be open) ---- */
+let _lastUnread = null;
+function checkSounds() {
+  try {
+    const u = Auth.validate().user, sv = u && Svc.currentService(); if (!u || !sv || document.documentElement.classList.contains('devmode')) return;
+    const n = Pl.unreadTotal(sv.id);
+    if (_lastUnread !== null && n > _lastUnread && u.prefs.sound !== false) Sfx.play(Pl.getSounds().message);
+    _lastUnread = n;
+  } catch { /* ignore */ }
+}
+function checkReminder() {
+  try {
+    const u = Auth.validate().user, sv = u && Svc.currentService(); if (!u || !sv || document.documentElement.classList.contains('devmode')) return;
+    const R = Pl.getSounds().reminder; if (!R || !R.on || !Svc.roleOf(sv.id)) return;
+    const d = new Date(), pad = n => String(n).padStart(2, '0'), day = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    if (!(sv.days || []).includes(AttW(day))) return;
+    if (`${pad(d.getHours())}:${pad(d.getMinutes())}` < (R.time || '08:00')) return;
+    const key = 'remind.' + sv.id + '.' + day; if (localPref.get(key, '')) return;
+    localPref.set(key, '1');
+    if (Att.dayInfo(sv.id, day).records > 0) return;   // attendance already taken today
+    if (u.prefs.sound !== false) Sfx.play(R);
+    toast(R.text || 'اليوم يوم الخدمة، لا تنسَ تسجيل الغياب', 'warn');
+    if ('Notification' in window && Notification.permission === 'granted') { try { new Notification('مخدومي', { body: R.text, icon: 'icons/logo.png' }); } catch { /* ignore */ } }
+  } catch { /* ignore */ }
+}
+setInterval(() => { if (!document.hidden) { checkSounds(); checkReminder(); } }, 30000);
+setTimeout(() => { checkSounds(); checkReminder(); }, 4000);
+
 /* ---- boot ---- */
 (async function boot() {
   try { await Cloud.init(); await Auth.restore(); Cloud.onPulled(() => { if (!document.querySelector('input:focus,textarea:focus')) render(); }); } catch { /* offline: local cache only */ }
@@ -213,8 +244,8 @@ async function onboard() {
 })();
 
 function netBar() {
-  const show = () => { let b = document.getElementById('netbar'); const bad = Cloud.enabled() && !Cloud.connected(); if (!bad) { if (b) b.remove(); return; } if (b) return; b = document.createElement('div'); b.id = 'netbar'; b.setAttribute('role', 'alert'); b.innerHTML = `${icon('bell', 16)}<span>لا يوجد اتصال بالسيرفر حالياً، تأكد من الإنترنت. وإن كنت تفتح رابطاً قديماً فافتح الرابط الحالي للموقع.</span><button type="button">إعادة المحاولة</button>`; b.querySelector('button').onclick = () => Cloud.pull && Cloud.pull(true).then(show); document.body.appendChild(b); };
+  const show = () => { let b = document.getElementById('netbar'); const bad = Cloud.enabled() && !Cloud.connected(); if (!bad) { if (b) b.remove(); return; } if (b) return; b = document.createElement('div'); b.id = 'netbar'; b.setAttribute('role', 'alert'); b.innerHTML = `${icon('bell', 16)}<span>لا يوجد اتصال بالإنترنت حالياً. تأكد من الشبكة وحاول مرة أخرى.</span><button type="button">إعادة المحاولة</button>`; b.querySelector('button').onclick = () => Cloud.pull && Cloud.pull(true).then(show); document.body.appendChild(b); };
   window.addEventListener('cloud-conn', show); window.addEventListener('online', show); window.addEventListener('offline', show);
 }
 netBar();
-let _ce = 0; window.addEventListener('cloud-error', e => { if (Date.now() - _ce < 8000) return; _ce = Date.now(); toast('تعذر الحفظ على السيرفر، تأكد من الاتصال: ' + String((e && e.detail) || '').slice(0, 60), 'bad'); });
+let _ce = 0; window.addEventListener('cloud-error', e => { if (Date.now() - _ce < 8000) return; _ce = Date.now(); toast('تعذر الحفظ الآن، تأكد من الإنترنت وحاول مرة أخرى', 'bad'); });

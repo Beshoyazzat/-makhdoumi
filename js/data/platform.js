@@ -7,7 +7,7 @@ import { uid, clone } from '../core/util.js';
 
 export const plat = () => {
   const d = DB.get(); const P = (d.platform = d.platform || {});
-  for (const [k, v] of Object.entries({ plans: [], locks: [], maint: [], cardPrices: {}, payReqs: [], payInfo: { wallet: { on: true, number: '', name: '', companies: ['vodafone', 'orange', 'etisalat', 'we'] }, instapay: { on: true, handle: '', name: '' }, bank: { on: true, bank: '', account: '', name: '' } }, subs: [], ads: [], contacts: { whatsapp: '', phones: [], socials: [] }, threads: [], broadcasts: [], aiFree: 3, aiUsage: {}, adViews: {}, update: null, themes: [], backgrounds: [], maintWin: null, hiddenCards: [], visits: { from: '', to: '', times: ['10:00', '12:00', '14:00', '16:00'], offDays: [], bookings: [] }, site: { maint: false, msg: '' }, splash: { style: 'cine', logo: '', tagline: 'راعي الخدمة', verse: '«سَبِّحُوا الرَّبَّ، لأَنَّ التَّسْبِيحَ حَسَنٌ»' }, about: { title: '', text: '' } })) if (P[k] === undefined) P[k] = v;
+  for (const [k, v] of Object.entries({ plans: [], locks: [], maint: [], cardPrices: {}, payReqs: [], payInfo: { wallet: { on: true, number: '', name: '', companies: ['vodafone', 'orange', 'etisalat', 'we'] }, instapay: { on: true, handle: '', name: '' }, bank: { on: true, bank: '', account: '', name: '' } }, subs: [], ads: [], contacts: { whatsapp: '', phones: [], socials: [] }, threads: [], broadcasts: [], aiFree: 3, aiUsage: {}, adViews: {}, update: null, themes: [], backgrounds: [], sounds: { message: { tone: 'chime', url: '' }, reminder: { on: true, tone: 'bell', url: '', time: '08:00', text: 'النهاردة يوم الخدمة، ما تنساش تاخد الغياب' } }, maintWin: null, hiddenCards: [], visits: { from: '', to: '', times: ['10:00', '12:00', '14:00', '16:00'], offDays: [], bookings: [] }, site: { maint: false, msg: '' }, splash: { style: 'cine', logo: '', tagline: 'راعي الخدمة', verse: '«سَبِّحُوا الرَّبَّ، لأَنَّ التَّسْبِيحَ حَسَنٌ»' }, about: { title: '', text: '' } })) if (P[k] === undefined) P[k] = v;
   return P;
 };
 
@@ -82,6 +82,8 @@ export function inboxItems(sid) {
   myBroadcasts(sid).forEach(b => items.push({ id: 'b' + b.id, kind: 'broadcast', title: 'مخدومي', text: b.text, at: b.at, unread: b.at > seen }));
   return items.sort((a, b) => b.at - a.at);
 }
+
+export const getSounds = () => { const S = clone(plat().sounds || {}); S.message = S.message || { tone: 'chime', url: '' }; S.reminder = S.reminder || { on: true, tone: 'bell', url: '', time: '08:00', text: 'النهاردة يوم الخدمة، ما تنساش تاخد الغياب' }; return S; };
 
 /* ---- background library (developer adds, users pick) ---- */
 export const listBackgrounds = () => clone((plat().backgrounds || []).filter(b => b.on));

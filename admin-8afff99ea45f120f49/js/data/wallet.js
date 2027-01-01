@@ -7,9 +7,9 @@ const MSG = {
 };
 export const available = () => !!client();
 async function call(fn, args) {
-  const sb = client(); if (!sb) throw Object.assign(new Error('هذه الخدمة تحتاج اتصالاً بالسيرفر'), { user: true });
+  const sb = client(); if (!sb) throw Object.assign(new Error('هذه الخدمة تحتاج اتصالاً بالإنترنت'), { user: true });
   const r = await sb.rpc(fn, args);
-  if (r.error) throw Object.assign(new Error('تعذر الاتصال بالسيرفر، حاول مرة أخرى'), { user: true });
+  if (r.error) throw Object.assign(new Error('تعذر الاتصال بالإنترنت، حاول مرة أخرى'), { user: true });
   const d = r.data || {}; if (d.error) throw Object.assign(new Error(MSG[d.error] || 'تعذر تنفيذ العملية'), { user: true, code: d.error, data: d });
   return d;
 }

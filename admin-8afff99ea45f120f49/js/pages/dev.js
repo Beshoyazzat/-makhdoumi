@@ -13,6 +13,8 @@ import * as X from '../data/devadm.js';
 import * as Pl from '../data/platform.js';
 import { TEMPLATES, defaultPieces, previewTheme } from '../core/themes.js';
 import { DEV_PHONE } from '../config.js';
+import { TONES, tone as playTone, play as playSnd } from '../core/sfx.js';
+import { ring, ratio, arrow, hbar } from '../core/viz.js';
 import { CATS, ANIMS, cssFor, swatchCss, mountFx } from '../core/bgfx.js';
 
 const REQ = '<i class="req" aria-hidden="true">*</i>';
@@ -110,6 +112,11 @@ export function register(reg, go) {
       <div class="dv-panel"><h2>${icon('chart', 18)} ملخص النظام</h2>
         <div class="dv-ring" style="--p:${pct}"><span><b>${pct}%</b><small>خدمات مشتركة</small></span></div>
         ${kv('مستخدمون موقوفون', o.banned, o.banned ? 'bad' : '')}${kv('خدمات موقوفة', o.suspended, o.suspended ? 'bad' : '')}${kv('فصول', o.classes)}${kv('إعلانات', o.ads)}${kv('رسائل لرفيقي', o.aiUsed)}</div>
+      <div class="dv-panel"><h2>${icon('users', 18)} نسب وحركة النظام</h2>
+        <div class="fld"><label>المستخدمون</label>${ratio([{ v: Math.max(0, o.users - o.banned), label: 'نشط', color: '#22c55e' }, { v: o.banned, label: 'موقوف', color: '#ef4444' }])}</div>
+        <div class="fld"><label>الخدمات</label>${ratio([{ v: Math.max(0, o.services - o.suspended), label: 'تعمل', color: '#3b82f6' }, { v: o.suspended, label: 'موقوفة', color: '#f59e0b' }])}</div>
+        <div class="fld"><label>اشتراك الخدمات</label>${ratio([{ v: Math.min(o.subs, o.services), label: 'مشتركة', color: '#a855f7' }, { v: Math.max(0, o.services - o.subs), label: 'بدون اشتراك', color: '#64748b' }])}</div>
+        <div class="dv-kvr"><span>مستخدمون جدد هذا الأسبوع</span><b>${o.users ? arrow(Math.round(o.newUsers / o.users * 100)) : '—'} ${o.newUsers}</b></div></div>
       <div class="dv-panel dv-maintp ${ms.on ? 'on' : 'ok'}"><h2>${icon('gear', 18)} حالة الصيانة</h2>
         <div class="dv-okmark">${icon(ms.on ? 'gear' : 'check', 26)}</div>
         <b>${ms.on ? (ms.site ? 'الموقع كله في الصيانة' : ms.cards.length + ' كارت في الصيانة') : 'النظام يعمل بشكل طبيعي'}</b>
@@ -520,13 +527,35 @@ export function register(reg, go) {
   /* ================= themes ================= */
   page('dev-themes', { title: 'الثيمات', nav: 'dev-themes', draw(p) {
     const th = X.listThemes(); const EM = { christmas: '🎄', easter: '✝️' };
-    p.innerHTML = `<button class="dv-btn block" data-bgs style="margin-bottom:12px">${icon('palette', 16)} مكتبة الخلفيات (${X.listBackgrounds().length})</button><div class="dv-card"><h2>حابب تضيف ثيم؟</h2><p class="dv-hint">اختر المناسبة، ثم أضف أو أزل القطع التي تريدها. الزينة خفيفة ولا تعطل أي زر.</p><div class="dv-tpl">${Object.entries(TEMPLATES).map(([k, t]) => `<button data-add="${k}"><span class="em">${EM[k]}</span><b>${t.name}</b></button>`).join('')}</div></div>
+    p.innerHTML = `<button class="dv-btn block" data-bgs style="margin-bottom:12px">${icon('palette', 16)} مكتبة الخلفيات (${X.listBackgrounds().length})</button><button class="dv-btn ghost block" data-snd style="margin-bottom:12px">${icon('bell', 16)} أصوات الإشعارات وتذكير يوم الخدمة</button><div class="dv-card"><h2>حابب تضيف ثيم؟</h2><p class="dv-hint">اختر المناسبة، ثم أضف أو أزل القطع التي تريدها. الزينة خفيفة ولا تعطل أي زر.</p><div class="dv-tpl">${Object.entries(TEMPLATES).map(([k, t]) => `<button data-add="${k}"><span class="em">${EM[k]}</span><b>${t.name}</b></button>`).join('')}</div></div>
       <div class="dv-sec"><h3>الثيمات المضافة (${th.length})</h3>${th.length ? `<div class="dv-group">${th.map(t => `<div class="dv-row"><span class="dv-theme" style="flex:1;min-width:0"><span class="em">${EM[t.key]}</span><span class="t" style="display:flex;flex-direction:column;font-weight:600">${esc(t.name)}<small style="color:var(--muted);font-weight:400">${t.from || t.to ? (t.from || '…') + ' ← ' + (t.to || '…') : 'بدون تاريخ، يعمل ما دام مُفعَّلاً'}</small></span></span>${sw(t.on, `data-on="${t.id}"`)}<button class="dv-b" data-ed="${t.id}" aria-label="تعديل">${icon('edit', 16)}</button></div>`).join('')}</div>` : '<p class="dv-empty">لم تضف ثيماً بعد.</p>'}</div>`;
     $('[data-bgs]', p).onclick = () => go('dev-bgs');
+    $('[data-snd]', p).onclick = () => go('dev-sounds');
     $$('[data-add]', p).forEach(b => b.onclick = () => { sel = 'new:' + b.dataset.add; go('dev-theme'); });
     $$('[data-on]', p).forEach(i => i.onchange = () => { X.toggleTheme(i.dataset.on); toast(i.checked ? 'تم التفعيل' : 'تم الإيقاف', 'ok'); });
     $$('[data-ed]', p).forEach(b => b.onclick = () => { sel = b.dataset.ed; go('dev-theme'); });
   } });
+  /* ================= sounds + reminder ================= */
+  page('dev-sounds', { title: 'أصوات الإشعارات', sub: true, backTo: 'dev-themes', nav: 'dev-themes', draw(p) {
+    const S = Pl.getSounds(), M = S.message, R = S.reminder;
+    const toneSel = (name, cur) => `<div class="fld"><label>النغمة</label><div class="chips">${TONES.map(([k, t]) => `<button type="button" class="chipb ${cur === k ? 'on' : ''}" data-t="${name}:${k}">${t}</button>`).join('')}</div></div>`;
+    p.innerHTML = `<form class="form dv-form" novalidate>
+      <div class="dv-card"><h2>${icon('msg', 16)} صوت الرسالة الجديدة</h2><p class="dv-hint">يُسمع عند وصول رسالة أو إعلان جديد للمستخدم. اضغط على أي نغمة لتسمعها.</p>${toneSel('m', M.tone)}
+        <div class="fld"><label for="mf">أو ارفع صوتك (MP3 / WAV حتى 1 ميجا)</label><div class="inp"><input id="mf" type="file" accept="audio/*"></div></div>${M.url ? `<label class="dv-row"><span class="t">حذف الصوت المرفوع الحالي</span>${sw(false, 'name="mclr"')}</label>` : ''}</div>
+      <div class="dv-card"><h2>${icon('clock', 16)} تذكير يوم الخدمة</h2><p class="dv-hint">يظهر للخدام صباح أيام خدمتهم لو لم يُسجَّل حضور بعد. يعمل والتطبيق مفتوح، والإشعار الخارجي يظهر لمن فعّل الإشعارات.</p>
+        <label class="dv-row"><span class="t">تفعيل التذكير</span>${sw(R.on, 'name="ron"')}</label>
+        ${field({ label: 'نص التذكير', name: 'rtext', value: R.text })}
+        <div class="fld"><label for="rt">وقت التذكير</label><div class="inp"><input id="rt" type="time" name="rtime" value="${R.time}"></div></div>
+        ${toneSel('r', R.tone)}
+        <div class="fld"><label for="rf">أو ارفع صوتك (MP3 / WAV حتى 1 ميجا)</label><div class="inp"><input id="rf" type="file" accept="audio/*"></div></div>${R.url ? `<label class="dv-row"><span class="t">حذف الصوت المرفوع الحالي</span>${sw(false, 'name="rclr"')}</label>` : ''}
+        <button type="button" class="dv-btn ghost block" data-try>${icon('eye', 16)} جرّب التذكير الآن</button></div>
+      <button class="dv-btn block" type="submit">حفظ</button></form>`;
+    const st = { m: M.tone, r: R.tone }; const f = $('form', p).elements;
+    $$('[data-t]', p).forEach(b => b.onclick = () => { const [k, v] = b.dataset.t.split(':'); st[k] = v; $$(`[data-t^="${k}:"]`, p).forEach(x => x.classList.toggle('on', x === b)); playTone(v); });
+    $('[data-try]', p).onclick = () => { playSnd({ tone: st.r, url: f.rf.files[0] ? URL.createObjectURL(f.rf.files[0]) : '' }); toast(f.rtext.value, 'warn'); };
+    $('form', p).onsubmit = async e => { e.preventDefault(); try { await X.saveSounds({ message: { tone: st.m, clearUrl: f.mclr && f.mclr.checked }, reminder: { on: f.ron.checked, tone: st.r, time: f.rtime.value, text: f.rtext.value, clearUrl: f.rclr && f.rclr.checked }, msgFile: f.mf.files[0], remFile: f.rf.files[0] }); toast('تم حفظ الأصوات والتذكير', 'ok'); go('dev-sounds'); } catch (er) { toast(er.message, 'bad'); } };
+  } });
+
   /* ================= background library ================= */
   page('dev-bgs', { title: 'مكتبة الخلفيات', sub: true, backTo: 'dev-themes', nav: 'dev-themes', draw(p) {
     const L = X.listBackgrounds();

@@ -11,10 +11,13 @@ let current = null;
 const IDEAS = ['كيف أبدأ الصلاة كل يوم بانتظام؟', 'اشرح لي معنى الصوم في الكنيسة الأرثوذكسية', 'أحتاج آية تشجع خادماً تعبان في الخدمة', 'ما الفرق بين التوبة والاعتراف؟'];
 const bubble = m => `<div class="msg ${m.role}"><div class="bub">${esc(m.text)}</div><small>${fmtTime(m.at)}</small></div>`;
 
+const COMING_SOON = true;   // رفيقي: قيد التجهيز، غيّر لـ false عند التفعيل
 export function register(reg, go) {
   reg('companion', {
     access: 'service', title: 'رفيقي في الخدمة', back: true, backTo: 'home',
     mount(v) {
+      v.innerHTML = `<section class="card pf-hero" style="padding:26px;text-align:center"><span class="qic" style="background:rgba(255,255,255,.2);margin-inline:auto">${icon('bot', 30)}</span><h2 style="margin:10px 0 4px">رفيقي</h2><b>قيد التجهيز وسيكون متاح قريباً</b><p class="sub" style="margin-top:8px">نعمل على تجهيزه ليكون رفيقك في الخدمة.</p></section>`;
+      if (COMING_SOON) return;
       if (!available()) { v.innerHTML = `<section class="card pf-hero" style="padding:22px;text-align:center"><span class="qic" style="background:rgba(255,255,255,.2);margin-inline:auto">${icon('bot', 28)}</span><h2 style="margin:8px 0 4px">أبونا</h2><p class="sub" style="margin:0">رفيقك في الخدمة قيد التجهيز، وسيكون متاحاً قريباً بإذن الله.</p></section>`; return; }
       const draw = () => {
         const list = K.listChats();

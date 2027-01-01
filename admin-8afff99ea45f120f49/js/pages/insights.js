@@ -1,4 +1,7 @@
 // Curriculum, birthdays, follow-up, statistics, servant attendance.
+import { ring, ringBox, arrow, ratio } from '../core/viz.js';
+import * as PP from '../data/people.js';
+import * as AA from '../data/attendance.js';
 import { $, $$, esc, initial, today, fmtDate, resizeImage } from '../core/util.js';
 import { icon } from '../core/icons.js';
 import { field, toast, sheet, closeSheet, confirmSheet, guard, empty } from '../core/ui.js';
@@ -63,11 +66,19 @@ export function register(reg, go) {
     mount(v, ctx) {
       const st = I.stats(ctx.service.id, 12), isM = statMode === 'month', bk = isM ? st.months : st.buckets;
       if (!st.sessions && !st.buckets.some(b => b.sessions) && !st.months.some(b => b.sessions)) { v.innerHTML = empty('لا توجد أيام خدمة محسوبة بعد', 'تُحسب الإحصائيات من أيام الخدمة التي حددتها لخدمتك، وتظهر هنا بعد مرور أول يوم خدمة.', 'chart'); return; }
+      const rated = bk.filter(b => b.rate != null), lastR = rated[rated.length - 1], prevR = rated[rated.length - 2];
+      const delta = lastR && prevR ? lastR.rate - prevR.rate : null;
+      let boys = 0, girls = 0, todayN = 0, tot = st.total;
+      try { const ms = PP.listMembers(ctx.service.id, {}); boys = ms.filter(m => m.gender === 'm').length; girls = ms.filter(m => m.gender === 'f').length; todayN = Object.keys(AA.dayRecords(ctx.service.id, today())).length; } catch { /* no permission */ }
+      const vis = `<section class="vz-hero">${ring(st.avg || 0, { size: 110 })}<div class="t"><b>متوسط الحضور</b><span>${arrow(delta)} <small>مقارنة بالفترة السابقة</small></span><small>${st.sessions} يوم خدمة محسوب</small></div></section>
+        <div class="vz-row">${ringBox(tot ? Math.round(todayN / tot * 100) : 0, { label: 'حضور اليوم', sub: todayN + ' من ' + tot, color: 'var(--green)' })}${ringBox(lastR ? lastR.rate : 0, { label: 'آخر فترة', sub: lastR ? 'نسبة الحضور' : 'لا بيانات', color: 'var(--cyan)' })}</div>
+        ${boys + girls ? `<section class="card sect-card"><h2>نسبة الذكور والإناث</h2>${ratio([{ v: boys, label: 'ذكور', color: '#3b82f6' }, { v: girls, label: 'إناث', color: '#ec4899' }])}</section>` : ''}`;
       const W = 340, H = 170, pl = 30, pb = 26, pt = 14, bw = (W - pl) / bk.length;
       const bars = bk.map((b, i) => { const h = b.rate == null ? 0 : (H - pb - pt) * b.rate / 100, x = pl + i * bw + 4, y = H - pb - h; const d = new Date(b.from + 'T00:00:00');
         return `<rect x="${x}" y="${y}" width="${bw - 8}" height="${Math.max(h, b.rate == null ? 0 : 2)}" rx="4" class="bar"/>${b.rate != null ? `<text x="${x + (bw - 8) / 2}" y="${y - 3}" class="val" text-anchor="middle">${b.rate}</text>` : ''}<text x="${x + (bw - 8) / 2}" y="${H - 8}" class="lbl" text-anchor="middle">${b.label || d.getDate() + '/' + (d.getMonth() + 1)}</text>`; }).join('');
       const grid = [0, 50, 100].map(g => { const y = H - pb - (H - pb - pt) * g / 100; return `<line x1="${pl}" x2="${W}" y1="${y}" y2="${y}" class="gl"/><text x="${pl - 4}" y="${y + 3}" class="lbl" text-anchor="end">${g}</text>`; }).join('');
       v.innerHTML = `<div class="stats"><div class="stat"><b>${st.avg}%</b><small>متوسط الحضور</small></div><div class="stat"><b>${st.sessions}</b><small>يوم خدمة محسوب</small></div><div class="stat"><b>${st.total}</b><small>مخدوم</small></div></div>
+        ${vis}
         <div class="chips"><button class="chipb ${isM ? '' : 'on'}" data-sm="week">أسبوعي</button><button class="chipb ${isM ? 'on' : ''}" data-sm="month">شهري</button></div>
         <section class="card sect-card"><h2>نسبة الحضور (${isM ? 'آخر 6 شهور' : 'آخر 12 أسبوعاً'})</h2><svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="رسم بياني لنسبة الحضور الأسبوعية">${grid}${bars}</svg><small class="sub">${isM ? 'كل عمود شهر' : 'كل عمود أسبوع (تاريخ أول يوم فيه)'}. تُحسب أيام الخدمة المحددة فقط، والغياب فيها يُحسب لمن لم يُسجَّل.${st.extra ? ` يوجد ${st.extra} حضور في أيام استثنائية لا تدخل في النسبة.` : ''}</small></section>
         ${st.classes.length ? `<section class="card sect-card"><h2>الفصول</h2>${st.classes.map(c => `<div class="bar-row"><span>${esc(c.name)}<small> • ${c.members} مخدوم</small></span><div class="track"><i style="width:${c.rate || 0}%"></i></div><b>${c.rate == null ? '—' : c.rate + '%'}</b></div>`).join('')}</section>` : ''}
@@ -148,7 +159,7 @@ export function register(reg, go) {
           const f = $('#fl', s.el); if (f) f.onchange = async e => { const fl = e.target.files[0]; if (!fl) return;
             try {
               if (kind === 'image') { file = await resizeImage(fl, 1400, false, 0.8); fileName = fl.name; return; }
-              if (!Fl.available()) { toast('رفع الملفات يحتاج اتصالاً بالسيرفر', 'bad'); e.target.value = ''; return; }
+              if (!Fl.available()) { toast('رفع الملفات يحتاج اتصالاً بالإنترنت', 'bad'); e.target.value = ''; return; }
               const up = $('#up', s.el), bar = $('#upb', s.el), tx = $('#upt', s.el), ac = new AbortController(); busy = ac; up.hidden = false; storage = null; $('form .btn[type=submit]', s.el).disabled = true;
               $('#upc', s.el).onclick = () => ac.abort();
               try { const r = await Fl.upload(sid, fl, p => { bar.style.width = Math.round(p * 100) + '%'; tx.textContent = Math.round(p * 100) + '% من ' + Fl.human(fl.size); }, ac.signal); storage = r; fileName = fl.name; tx.textContent = 'تم رفع ' + Fl.human(fl.size); toast('تم رفع الملف', 'ok'); }

@@ -17,7 +17,7 @@ export function register(reg, go) {
     access: 'service', title: 'فلوس خدمتي', back: true, backTo: 'home',
     async mount(v, ctx) {
       const sid = ctx.service.id;
-      if (!W.available()) { v.innerHTML = `<div class="nv-page">${notice('«فلوس خدمتي» تحتاج اتصالاً بالسيرفر لحماية الأموال وتسجيلها. افتح الموقع الأساسي.', 'wallet')}</div>`; return; }
+      if (!W.available()) { v.innerHTML = `<div class="nv-page">${notice('«فلوس خدمتي» تحتاج اتصالاً بالإنترنت لحماية الأموال وتسجيلها. افتح الموقع الأساسي.', 'wallet')}</div>`; return; }
       v.innerHTML = '<div class="nv-page"><div class="skeleton" style="height:180px;border-radius:24px"></div></div>';
       let st; try { st = await W.status(sid); } catch (e) { v.innerHTML = `<div class="nv-page">${notice(esc(e.message))}</div>`; return; }
       if (!st.view) { v.innerHTML = `<div class="nv-page">${notice('ليست لديك صلاحية دخول «فلوس خدمتي». اطلب من مسؤول الخدمة أو أمينها منحك الصلاحية.')}</div>`; return; }

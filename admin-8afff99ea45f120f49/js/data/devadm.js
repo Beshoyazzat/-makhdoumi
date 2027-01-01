@@ -145,6 +145,16 @@ export function saveTheme({ id, key, name, on, pieces, greeting, from, to }) {
 export const toggleTheme = id => { const t = need().themes.find(x => x.id === id); if (t) { t.on = !t.on; DB.commit(); } };
 export function deleteTheme(id) { const P = need(); P.themes = P.themes.filter(x => x.id !== id); DB.commit(); }
 
+/* ---- notification sounds + service-day reminder ---- */
+export async function saveSounds({ message, reminder, msgFile, remFile }) {
+  const P = need(); const T = ['chime', 'bell', 'soft', 'alert', 'cross', 'none'];
+  const cur = P.sounds || {}; const up = async (f, old) => { if (!f) return old || ''; if (!/^audio\//.test(f.type)) throw fail('الملف لازم يكون صوتاً (MP3 أو WAV)'); if (f.size > 1024 * 1024) throw fail('الصوت أكبر من 1 ميجا'); if (!Fl.available()) throw fail('الرفع غير متاح الآن'); const r = await Fl.upload('snd', f, () => {}, undefined, 'ads'); return Fl.publicUrl('ads', r.path); };
+  const time = /^([01]\d|2[0-3]):[0-5]\d$/.test(reminder.time) ? reminder.time : '08:00';
+  P.sounds = { message: { tone: T.includes(message.tone) ? message.tone : 'chime', url: message.clearUrl ? '' : await up(msgFile, (cur.message || {}).url) },
+    reminder: { on: !!reminder.on, tone: T.includes(reminder.tone) ? reminder.tone : 'bell', url: reminder.clearUrl ? '' : await up(remFile, (cur.reminder || {}).url), time, text: String(reminder.text || '').trim().slice(0, 120) || 'النهاردة يوم الخدمة، ما تنساش تاخد الغياب' } };
+  DB.commit();
+}
+
 /* ---- background library ---- */
 export const listBackgrounds = () => clone(need().backgrounds || []);
 export async function saveBackground({ id, name, cat, kind, c1, c2, angle, anim, file, on }, onProgress = () => {}) {
