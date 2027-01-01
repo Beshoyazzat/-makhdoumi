@@ -57,9 +57,14 @@ export function deleteClass(sid, id) {
 }
 
 /* ---- members ---- */
+// 4 digits, all different, unique inside the service (random, never reused even after a delete)
 function nextCode(sid) {
-  const s = D().services.find(x => x.id === sid);
-  s.nextCode = (s.nextCode || 1000) + 1; return String(s.nextCode);   // never reused, even after a delete
+  const sv = D().services.find(x => x.id === sid);
+  const used = new Set(D().members.filter(m => m.serviceId === sid).map(m => m.code)); (sv.retiredCodes || []).forEach(c => used.add(c));
+  const ok = c => new Set(c).size === 4;
+  for (let i = 0; i < 400; i++) { const c = String(1000 + Math.floor(Math.random() * 9000)); if (ok(c) && !used.has(c)) return c; }
+  for (let n = 1023; n <= 9876; n++) { const c = String(n); if (ok(c) && !used.has(c)) return c; }
+  throw fail('اكتملت الأكواد المتاحة لهذه الخدمة');
 }
 export function listMembers(sid, { q = '', classId = '' } = {}) {
   requirePerm(sid, 'viewMembers');
@@ -97,6 +102,7 @@ export function setGender(sid, id, g) { requirePerm(sid, 'editMember'); if (!['m
 export function deleteMember(sid, id) {
   need(sid, 'owner', 'supervisor');
   const m = D().members.find(x => x.id === id && x.serviceId === sid); if (!m) throw fail('المخدوم غير موجود');
+  { const sv = D().services.find(x => x.id === sid); sv.retiredCodes = [...(sv.retiredCodes || []), m.code]; }
   D().members = D().members.filter(x => x.id !== id);
   D().attendance = D().attendance.filter(a => a.memberId !== id);
   DB.commit();

@@ -105,9 +105,11 @@ export function register(reg, go) {
           <div class="card sect-card"><h2>الخط</h2><div class="chips">${FONTS.map(([k, t]) => `<button class="chipb ${p.font === k ? 'on' : ''}" style="font-family:'${k}',Cairo" data-set="font:${k}">${t}</button>`).join('')}</div></div>
           <div class="card sect-card"><h2>الخلفية</h2><div class="swatches">${Object.entries(BGS).map(([k, [t, g]]) => `<button class="swatch ${p.bg === k ? 'on' : ''}" style="background:${g === 'none' ? 'var(--surface-solid)' : g};color:var(--fg)" data-set="bg:${k}">${t}</button>`).join('')}
             ${p.bgImage ? `<button class="swatch ${p.bg === 'custom' ? 'on' : ''}" style="background-image:url('${p.bgImage}')" data-set="bg:custom">صورتي</button>` : ''}</div>
+            <button class="btn block" data-go-bgs>${icon('palette', 18)} مكتبة الخلفيات والثيمات${Pl.listBackgrounds().length ? ' (' + Pl.listBackgrounds().length + ')' : ''}</button>
             <div class="row"><label class="btn glass sm" for="bgf">${icon('image', 16)} رفع خلفية شخصية</label><input id="bgf" type="file" accept="image/*" hidden>${p.bgImage ? `<button class="link" data-rmbg>حذف</button>` : ''}</div></div>
           <button class="btn glass block" data-reset>إرجاع الإعدادات الافتراضية</button></div>`;
         $$('[data-set]', v).forEach(b => b.onclick = () => { const [k, val] = b.dataset.set.split(':'); const np = Auth.setPrefs({ [k]: val }); applyPrefs(np); draw(); });
+        $('[data-go-bgs]', v).onclick = () => go('acc-bgs');
         $('#bgf', v).onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const img = await resizeImage(f, 1000, false, 0.7); applyPrefs(Auth.setPrefs({ bgImage: img, bg: 'custom' })); draw(); } catch { toast('تعذر قراءة الصورة', 'bad'); } };
         const r = $('[data-rmbg]', v); if (r) r.onclick = () => { applyPrefs(Auth.setPrefs({ bgImage: null, bg: 'none' })); draw(); };
         $('[data-reset]', v).onclick = () => { applyPrefs(Auth.setPrefs({ theme: 'dark', skin: 'blue', style: 'glass', density: 'comfy', cardScale: 'md', iconScale: 'md', font: 'Cairo', fontSize: 'md', bg: 'none', bgImage: null })); toast('تمت إعادة الإعدادات', 'ok'); draw(); };

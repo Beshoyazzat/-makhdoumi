@@ -1,6 +1,9 @@
 // App shell: router, sticky header, footer, guards, PWA hooks.
 import { $, esc, initial } from './core/util.js';
 import { icon } from './core/icons.js';
+import { setBgLookup } from './core/ui.js';
+import * as BgFx from './core/bgfx.js';
+import { register as bgPages } from './pages/bgs.js';
 import { applyPrefs, toast, infoSheet, sheet, closeSheet, skeleton, isDark } from './core/ui.js';
 import * as Cloud from './data/cloud.js';
 import * as Auth from './data/auth.js';
@@ -31,6 +34,7 @@ import * as Ap from './data/apply.js';
 import { register as applyPages } from './pages/apply.js';
 import { register as distPages } from './pages/distributions.js';
 
+setBgLookup(id => Pl.getBackground(id), BgFx);
 const routes = {};
 export const reg = (name, def) => { routes[name] = def; };
 export function go(name) { if (location.hash === '#' + name) render(); else location.hash = name; }
@@ -135,7 +139,7 @@ async function render() {
 }
 
 window.addEventListener('hashchange', () => { window.__navCount++; closeSheet(); render(); });
-authPages(reg, go); servicePages(reg, go); homePage(reg, go); accountPages(reg, go); payPages(reg, go); peoplePages(reg, go); idPages(reg, go); reportPages(reg, go); walletPages(reg, go); settingsPages(reg, go); attPages(reg, go); teamPages(reg, go); insightPages(reg, go); distPages(reg, go); commPages(reg, go); inboxPage(reg, go); chatPages(reg, go); applyPages(reg, go);
+authPages(reg, go); servicePages(reg, go); homePage(reg, go); accountPages(reg, go); payPages(reg, go); peoplePages(reg, go); idPages(reg, go); reportPages(reg, go); walletPages(reg, go); settingsPages(reg, go); attPages(reg, go); teamPages(reg, go); insightPages(reg, go); distPages(reg, go); commPages(reg, go); inboxPage(reg, go); chatPages(reg, go); applyPages(reg, go); bgPages(reg, go);
 
 if (DEV) { const m = await import('./pages/dev.js'); m.register(reg, go); if (sessionStorage.getItem('dev_seed') !== null) { await (await import('./data/demoseed.js')).run(); sessionStorage.removeItem('dev_seed'); } }
 

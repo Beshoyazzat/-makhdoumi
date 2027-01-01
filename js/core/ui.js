@@ -95,6 +95,8 @@ export const BGS = {
   dusk: ['شفق', 'linear-gradient(160deg,rgba(139,92,246,.32),rgba(236,72,153,.18))'],
   ocean: ['محيط', 'linear-gradient(160deg,rgba(14,165,233,.30),rgba(79,70,229,.20))']
 };
+let bgLookup = () => null, bgFx = null;
+export function setBgLookup(fn, fx) { bgLookup = fn; bgFx = fx; }
 export function applyPrefs(p) {
   const r = document.documentElement;
   if (p.theme === 'light' || p.theme === 'dark') r.setAttribute('data-theme', p.theme); else r.removeAttribute('data-theme');
@@ -107,6 +109,9 @@ export function applyPrefs(p) {
   let bg = 'none';
   if (p.bg === 'custom' && p.bgImage) bg = `linear-gradient(rgba(10,16,32,.28),rgba(10,16,32,.28)),url("${p.bgImage}")`;
   else if (BGS[p.bg]) bg = BGS[p.bg][1];
+  let lib = null;
+  if (typeof p.bg === 'string' && p.bg.startsWith('lib:')) { lib = bgLookup(p.bg.slice(4)); if (lib && bgFx) bg = bgFx.cssFor(lib); }
   r.style.setProperty('--bg-img', bg);
+  if (bgFx) bgFx.setAppBackground(lib);
 }
 export const isDark = () => { const t = document.documentElement.getAttribute('data-theme'); return t ? t === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; };

@@ -145,6 +145,31 @@ export function saveTheme({ id, key, name, on, pieces, greeting, from, to }) {
 export const toggleTheme = id => { const t = need().themes.find(x => x.id === id); if (t) { t.on = !t.on; DB.commit(); } };
 export function deleteTheme(id) { const P = need(); P.themes = P.themes.filter(x => x.id !== id); DB.commit(); }
 
+/* ---- background library ---- */
+export const listBackgrounds = () => clone(need().backgrounds || []);
+export async function saveBackground({ id, name, cat, kind, c1, c2, angle, anim, file, on }, onProgress = () => {}) {
+  const P = need(); P.backgrounds = P.backgrounds || [];
+  const old = id && P.backgrounds.find(x => x.id === id);
+  const nm = String(name || '').trim().slice(0, 40); if (!nm) throw fail('اكتب اسم الخلفية');
+  if (!['solid', 'gradient', 'image'].includes(kind)) throw fail('اختر نوع الخلفية');
+  const col = x => /^#[0-9a-f]{6}$/i.test(x || '') ? x : '#1a2a4a';
+  let src = old ? old.src : '', srcPath = old ? old.srcPath : undefined;
+  if (kind === 'image') {
+    if (file) {
+      if (!/^image\/(png|jpe?g|webp|gif)$/.test(file.type)) throw fail('الصورة لازم تكون PNG أو JPG أو WebP');
+      if (file.size > 4 * 1024 * 1024) throw fail('الصورة أكبر من 4 ميجا');
+      if (!Fl.available()) throw fail('الرفع غير متاح الآن (يلزم الاتصال بالسيرفر)');
+      try { const r = await Fl.upload('bg', file, onProgress, undefined, 'ads'); if (srcPath) Fl.remove(srcPath, 'ads').catch(() => {}); srcPath = r.path; src = Fl.publicUrl('ads', r.path); } catch (e) { throw fail(e.message || 'تعذر رفع الصورة'); }
+    }
+    if (!src) throw fail('اختر صورة للخلفية');
+  }
+  const rec = { name: nm, cat: ['colors', 'feasts', 'church', 'nature', 'motion'].includes(cat) ? cat : 'colors', kind, c1: col(c1), c2: col(c2), angle: Math.max(0, Math.min(360, Math.round(+angle || 160))), anim: ['none', 'drift', 'snow', 'stars', 'bubbles', 'crosses', 'sparkle', 'petals'].includes(anim) ? anim : 'none', src: kind === 'image' ? src : '', srcPath: kind === 'image' ? srcPath : undefined, on: !!on };
+  if (old) Object.assign(old, rec); else P.backgrounds.push({ id: uid(), createdAt: Date.now(), ...rec });
+  DB.commit();
+}
+export const toggleBackground = id => { const b = (need().backgrounds || []).find(x => x.id === id); if (b) { b.on = !b.on; DB.commit(); } };
+export function deleteBackground(id) { const P = need(); const b = (P.backgrounds || []).find(x => x.id === id); if (b && b.srcPath) Fl.remove(b.srcPath, 'ads').catch(() => {}); P.backgrounds = (P.backgrounds || []).filter(x => x.id !== id); DB.commit(); }
+
 /* ---- maintenance window: expected duration, reminder before it ends, extend, end ---- */
 const UNIT = { m: 60000, h: 3600000, d: 86400000 };
 export function setMaintWin({ amount, unit, remind, note }) {

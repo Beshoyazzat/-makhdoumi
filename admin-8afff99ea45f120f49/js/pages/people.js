@@ -1,7 +1,7 @@
 // Classes, members list, add/edit member, member profile.
 import { $, $$, esc, initial, resizeImage, fmtDate, vName, vPhone } from '../core/util.js';
 import { icon } from '../core/icons.js';
-import { barcodeSvg } from '../core/barcode.js';
+import { qrSvg } from '../core/qr.js';
 import { field, bindForm, guard, toast, sheet, closeSheet, confirmSheet, empty } from '../core/ui.js';
 import * as Cm from '../data/comms.js';
 import * as P from '../data/people.js';
@@ -71,37 +71,40 @@ export function register(reg, go) {
     access: 'service', perm: 'viewMembers', feature: 'members', title: 'المخدومين', back: true, backTo: 'home',
     mount(v, ctx) {
       const sid = ctx.service.id, classes = P.listClasses(sid), all = P.listMembers(sid, {});
-      const last = m => { const h = A.memberHistory(sid, m.id); return h.total ? (h.days[0] && h.days[0].present ? 'present' : 'absent') : 'none'; };
-      const st = Object.fromEntries(all.map(m => [m.id, last(m)]));
-      const boys = all.filter(m => m.gender === 'm').length, girls = all.filter(m => m.gender === 'f').length;
-      const tile = (ic, c, n, t) => `<div class="nv-stat ${c}"><span class="ico ${c}">${icon(ic, 20)}</span><b>${n}</b><small>${t}</small></div>`;
+      const today = new Date().toISOString().slice(0, 10);
+      const todayRec = (() => { try { return A.dayRecords(sid, today); } catch { return {}; } })();
+      const tst = m => todayRec[m.id] ? 'present' : 'absent';
+      let fs = '', fg = '', showQ = !!query;
+      const nFilters = () => [filterClass, fs, fg].filter(Boolean).length;
       v.innerHTML = `<div class="nv-page">
         <div class="nv-head"><div><h1>المخدومين</h1><small>${esc(ctx.service.stage || '')}${ctx.service.stage ? ' • ' : ''}${esc(ctx.service.name)}</small></div>${P.can(sid, 'addMember') ? `<button class="btn" data-new>${icon('userplus', 18)} مخدوم جديد</button>` : ''}</div>
-        <div class="nv-stats">${tile('users', 'violet', all.length, 'إجمالي المخدومين')}${tile('user', 'sky', boys, 'ذكور')}${tile('heart', 'pink', girls, 'إناث')}${tile('cap', 'green', classes.length, 'الفصول')}</div>
-        <div class="nv-bar"><div class="inp nv-search">${icon('search', 18)}<input id="q" type="search" placeholder="ابحث بالاسم أو الكود أو الرقم" value="${esc(query)}" aria-label="بحث"></div>
-          <label class="nv-sel"><span>الفصل</span><select id="fc"><option value="">الكل</option>${classes.map(c => `<option value="${c.id}" ${filterClass === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}<option value="none" ${filterClass === 'none' ? 'selected' : ''}>استثناء</option></select></label>
-          <label class="nv-sel"><span>الحالة</span><select id="fs"><option value="">الكل</option><option value="present">حضر آخر يوم</option><option value="absent">غاب آخر يوم</option><option value="none">بدون سجل</option></select></label>
-          <label class="nv-sel"><span>النوع</span><select id="fg"><option value="">الكل</option><option value="m">ذكور</option><option value="f">إناث</option></select></label>
-          <div class="nv-view" role="group" aria-label="طريقة العرض"><button data-vw="cards" class="${viewMode === 'cards' ? 'on' : ''}" aria-label="بطاقات">${icon('grid', 18)}</button><button data-vw="table" class="${viewMode === 'table' ? 'on' : ''}" aria-label="جدول">${icon('scan', 18)}</button></div></div>
+        <div class="ml-tools"><button class="ml-b" id="qb" aria-label="بحث">${icon('search', 20)}</button><button class="ml-b" id="fb" aria-label="فلاتر">${icon('sliders', 20)}<i class="ml-n" id="fn" hidden></i></button><span class="sub nv-count" id="cnt"></span></div>
+        <div class="inp nv-search" id="qbox" ${showQ ? '' : 'hidden'}>${icon('search', 18)}<input id="q" type="search" placeholder="ابحث بالاسم أو الكود أو الرقم" value="${esc(query)}" aria-label="بحث"></div>
         <div id="cinfo"></div><div id="res"></div></div>`;
-      let fs = '', fg = '';
       const list = () => {
         const cl = classes.find(c => c.id === filterClass);
         $('#cinfo', v).innerHTML = cl && cl.servants && cl.servants.length ? `<div class="card slim"><b>${esc(cl.name)}</b><div class="sub">${cl.servants.map(s => `${s.role === 'assistant' ? 'مساعد' : 'خادم'}: ${esc(s.name)}`).join(' • ')}</div></div>` : '';
-        const rows = P.listMembers(sid, { q: query, classId: filterClass }).filter(m => (!fs || st[m.id] === fs) && (!fg || m.gender === fg));
-        const dot = m => `<i class="nv-dot ${st[m.id]}" title="${{ present: 'حضر آخر يوم', absent: 'غاب آخر يوم', none: 'بدون سجل' }[st[m.id]]}"></i>`;
+        const rows = P.listMembers(sid, { q: query, classId: filterClass }).filter(m => (!fs || tst(m) === fs) && (!fg || m.gender === fg));
+        const n = nFilters(), fn = $('#fn', v); fn.hidden = !n; fn.textContent = n;
+        $('#cnt', v).textContent = rows.length + ' مخدوم';
         $('#res', v).innerHTML = rows.length
-          ? `<p class="sub nv-count">${rows.length} مخدوم</p>` + (viewMode === 'table'
-            ? `<div class="nv-table"><table><thead><tr><th>المخدوم</th><th>الكود</th><th>الفصل</th><th>الهاتف</th><th>الحالة</th></tr></thead><tbody>${rows.map(m => `<tr data-m="${m.id}" tabindex="0"><td><span class="nv-cell">${avatar(m)}<b>${esc(m.name)}</b></span></td><td><span class="code">${m.code}</span></td><td>${esc(m.className || 'استثناء')}</td><td dir="ltr">${esc(m.phone || '—')}</td><td>${dot(m)}</td></tr>`).join('')}</tbody></table></div>`
-            : `<div class="nv-cards">${rows.map(m => `<button class="nv-mcard" data-m="${m.id}">${avatar(m, 'lg')}<b>${esc(m.name)}</b><span class="nv-tag">${icon('cap', 12)} ${esc(m.className || 'استثناء')}</span><span class="code">${m.code}</span>${dot(m)}</button>`).join('')}</div>`)
-          : (query || filterClass || fs || fg ? empty('لا نتائج مطابقة', 'جرّب كلمة أخرى أو غيّر الفلاتر.', 'search') : empty('لا يوجد مخدومون بعد', 'اضغط «مخدوم جديد» لإضافة أول مخدوم.', 'users'));
-        $$('[data-m]', v).forEach(b => { b.onclick = () => { selected = b.dataset.m; mTab = 'overview'; go('member'); }; b.onkeydown = e => { if (e.key === 'Enter') b.click(); }; });
+          ? `<div class="ml-list">${rows.map(m => `<button class="ml-row" data-m="${m.id}">${avatar(m, 'lg')}<span class="ml-t"><b>${esc(m.name)}</b><span class="nv-tag">${icon('cap', 12)} ${esc(m.className || 'استثناء')}</span></span><span class="ml-end"><span class="code">${m.code}</span><i class="nv-dot ${tst(m)}" title="${tst(m) === 'present' ? 'حضر اليوم' : 'لم يحضر اليوم'}"></i></span></button>`).join('')}</div>`
+          : (query || n ? empty('لا نتائج مطابقة', 'جرّب كلمة أخرى أو غيّر الفلاتر.', 'search') : empty('لا يوجد مخدومون بعد', 'اضغط «مخدوم جديد» لإضافة أول مخدوم.', 'users'));
+        $$('[data-m]', v).forEach(b => { b.onclick = () => { selected = b.dataset.m; mTab = 'overview'; go('member'); }; });
       };
       $('#q', v).oninput = e => { query = e.target.value; list(); };
-      $('#fc', v).onchange = e => { filterClass = e.target.value; list(); };
-      $('#fs', v).onchange = e => { fs = e.target.value; list(); };
-      $('#fg', v).onchange = e => { fg = e.target.value; list(); };
-      $$('[data-vw]', v).forEach(b => b.onclick = () => { viewMode = b.dataset.vw; $$('[data-vw]', v).forEach(x => x.classList.toggle('on', x === b)); list(); });
+      $('#qb', v).onclick = () => { const bx = $('#qbox', v); bx.hidden = !bx.hidden; if (!bx.hidden) $('#q', v).focus(); else { query = ''; $('#q', v).value = ''; list(); } };
+      $('#fb', v).onclick = () => {
+        const chips = (name, cur, opts) => `<div class="chips">${opts.map(([k, t]) => `<button type="button" class="chipb ${cur === k ? 'on' : ''}" data-f="${name}:${k}">${t}</button>`).join('')}</div>`;
+        const s = sheet(`<h3>الفلاتر</h3><div class="col" style="gap:14px"><div><b>الفصل</b>${chips('c', filterClass, [['', 'الكل'], ...classes.map(c => [c.id, esc(c.name)]), ['none', 'استثناء']])}</div>
+          <div><b>حضور اليوم</b>${chips('s', fs, [['', 'الكل'], ['present', 'حضر اليوم'], ['absent', 'لم يحضر اليوم']])}</div>
+          <div><b>النوع</b>${chips('g', fg, [['', 'الكل'], ['m', 'ذكور'], ['f', 'إناث']])}</div>
+          <div class="row" style="gap:8px"><button class="btn grow" data-ok>عرض النتائج</button><button class="btn glass" data-clr>مسح الفلاتر</button></div></div>`);
+        const st = { c: filterClass, s: fs, g: fg };
+        $$('[data-f]', s.el).forEach(b => b.onclick = () => { const [k, ...r] = b.dataset.f.split(':'); st[k] = r.join(':'); $$(`[data-f^="${k}:"]`, s.el).forEach(x => x.classList.toggle('on', x === b)); });
+        $('[data-ok]', s.el).onclick = () => { filterClass = st.c; fs = st.s; fg = st.g; closeSheet(); list(); };
+        $('[data-clr]', s.el).onclick = () => { filterClass = ''; fs = ''; fg = ''; closeSheet(); list(); };
+      };
       const nb = $('[data-new]', v); if (nb) nb.onclick = () => { selected = null; go('add-member'); };
       list();
     }
@@ -167,9 +170,9 @@ export function register(reg, go) {
       const recList = h.recs.length ? `<div class="list flat">${h.recs.map(r => `<div class="mrow"><span class="nm">${esc(r.item)}<small>${fmtDate(r.date)}</small></span><span class="tag-pill ${r.result === 'excellent' || r.result === 'good' ? 'green' : 'orange'}">${A.RESULTS[r.result]}</span></div>`).join('')}</div>` : '<p class="sub">لا يوجد تسميع مسجل لهذا المخدوم بعد.</p>';
       const card = (t, ic, body) => `<section class="card nv-card"><h2><span class="ico violet">${icon(ic, 18)}</span> ${t}</h2>${body}</section>`;
       const pane = {
-        overview: `<div class="nv-grid2">${card('الحضور', 'usercheck', h.total ? ring + tiles : '<p class="sub">لم يبدأ تسجيل الحضور بعد، وستظهر النسبة هنا بعد أول يوم خدمة.</p>')}
-          ${card('كود المخدوم الدائم', 'scan', `<div class="pf-code flat"><b>${m.code}</b><div class="bars">${barcodeSvg(m.code, 54, 2)}</div></div>`)}
+        overview: `<div class="nv-grid2">${card('كود المخدوم (QR)', 'scan', `<div class="pf-code flat"><div class="pf-qr">${qrSvg(m.code)}</div><b>${m.code}</b></div>`)}
           ${card('الفصل', 'cap', info('cap', 'الفصل', esc(m.className || 'استثناء')) + (sv ? info('user', 'الخادم', esc(sv)) : ''))}
+          ${card('التواصل', 'phone', `<div class="row"><a class="btn grow" href="tel:${m.phone}">${icon('phonecall', 18)} اتصال</a><a class="btn green grow" href="${waLink(m.phone)}" target="_blank" rel="noopener">${icon('msg', 18)} واتساب</a></div>`)}
           ${card('آخر تسميع', 'book', rs.last ? `<p><b>${esc(rs.last.item || '')}</b></p><span class="tag-pill green">${A.RESULTS[rs.last.result]}</span><p class="sub">${rs.count} تسميع مسجل</p>` : '<p class="sub">لا يوجد تسميع بعد.</p>')}</div>`,
         personal: `<div class="nv-grid2">${card('البيانات الشخصية', 'user', info('cake', 'تاريخ الميلاد', m.birthday ? `${fmtDate(m.birthday)} • ${age(m.birthday)}` : '—') + info('pin', 'العنوان', esc(m.address)))}
           ${card('النوع', 'users', `<div class="gsel"><button class="gbtn ${m.gender === 'm' ? 'on m' : ''}" data-g="m">ذكر</button><button class="gbtn ${m.gender === 'f' ? 'on f' : ''}" data-g="f">أنثى</button></div><small class="sub">يُحدَّد من الاسم، ويمكنك تصحيحه. البنات لا يدخلن في التوزيعات (قراءات القداس وخدمة الهيكل).</small>`)}
@@ -184,8 +187,8 @@ export function register(reg, go) {
       v.innerHTML = `<div class="nv-page mp">
         <section class="mp-top"><span class="avatar xl mp-av">${m.photo ? `<img src="${m.photo}" alt="">` : initial(m.name)}</span><h2>${esc(m.name)}</h2>
           <div class="mp-sub"><span class="nv-tag">${icon('cap', 13)} ${esc(m.className || 'استثناء')}</span><span class="code">${m.code}</span></div>
-          <div class="mp-stats"><div><b>${h.total ? h.rate + '%' : '—'}</b><small>نسبة الحضور</small></div><div><b>${h.present}</b><small>حضر</small></div><div><b>${h.absent}</b><small>غاب</small></div></div>
-          <div class="mp-act"><a class="mp-b blue" href="tel:${m.phone}" aria-label="اتصال">${icon('phonecall', 20)}<small>اتصال</small></a><a class="mp-b green" href="${waLink(m.phone)}" target="_blank" rel="noopener" aria-label="واتساب">${icon('msg', 20)}<small>واتساب</small></a><button class="mp-b gold" data-id aria-label="إنشاء ID">${icon('scan', 20)}<small>إنشاء ID</small></button>${P.can(sid, 'editMember') ? `<button class="mp-b violet" data-e aria-label="تعديل">${icon('edit', 20)}<small>تعديل</small></button>` : ''}</div></section>
+
+          <div class="mp-act"><button class="mp-b gold" data-id aria-label="إنشاء ID">${icon('scan', 20)}<small>إنشاء ID</small></button>${P.can(sid, 'editMember') ? `<button class="mp-b violet" data-e aria-label="تعديل">${icon('edit', 20)}<small>تعديل</small></button>` : ''}</div></section>
         <div class="nv-tabs" role="tablist">${TABS.map(([k, t, ic]) => `<button role="tab" class="${mTab === k ? 'on' : ''}" data-tab="${k}">${icon(ic, 16)}<span>${t}</span></button>`).join('')}</div>
         <div id="pane">${pane[mTab]}</div>
         <div class="row nv-danger">${del ? `<button class="btn danger" data-d>${icon('trash', 18)} حذف المخدوم</button>` : `<button class="btn glass" data-rq>${icon('inbox', 18)} طلب حذف</button>`}</div></div>`;

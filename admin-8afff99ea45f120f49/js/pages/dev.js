@@ -13,6 +13,7 @@ import * as X from '../data/devadm.js';
 import * as Pl from '../data/platform.js';
 import { TEMPLATES, defaultPieces, previewTheme } from '../core/themes.js';
 import { DEV_PHONE } from '../config.js';
+import { CATS, ANIMS, cssFor, swatchCss, mountFx } from '../core/bgfx.js';
 
 const REQ = '<i class="req" aria-hidden="true">*</i>';
 const NAV = [['dev', 'chart', 'الإحصائيات'], ['dev-clients', 'users', 'العملاء'], ['dev-subs', 'gem', 'الاشتراكات'], ['dev-pay', 'wallet', 'المدفوعات'], ['dev-ads', 'image', 'الإعلانات'], ['dev-maint', 'gear', 'الصيانة'], ['dev-inbox', 'msg', 'الرسائل'], ['dev-apps', 'inbox', 'الطلبات'], ['dev-visits', 'clock', 'الزيارات'], ['dev-themes', 'palette', 'الثيمات'], ['dev-site', 'link', 'الموقع'], ['dev-update', 'download', 'التحديثات'], ['dev-settings', 'sliders', 'الإعدادات']];
@@ -519,11 +520,47 @@ export function register(reg, go) {
   /* ================= themes ================= */
   page('dev-themes', { title: 'الثيمات', nav: 'dev-themes', draw(p) {
     const th = X.listThemes(); const EM = { christmas: '🎄', easter: '✝️' };
-    p.innerHTML = `<div class="dv-card"><h2>حابب تضيف ثيم؟</h2><p class="dv-hint">اختر المناسبة، ثم أضف أو أزل القطع التي تريدها. الزينة خفيفة ولا تعطل أي زر.</p><div class="dv-tpl">${Object.entries(TEMPLATES).map(([k, t]) => `<button data-add="${k}"><span class="em">${EM[k]}</span><b>${t.name}</b></button>`).join('')}</div></div>
+    p.innerHTML = `<button class="dv-btn block" data-bgs style="margin-bottom:12px">${icon('palette', 16)} مكتبة الخلفيات (${X.listBackgrounds().length})</button><div class="dv-card"><h2>حابب تضيف ثيم؟</h2><p class="dv-hint">اختر المناسبة، ثم أضف أو أزل القطع التي تريدها. الزينة خفيفة ولا تعطل أي زر.</p><div class="dv-tpl">${Object.entries(TEMPLATES).map(([k, t]) => `<button data-add="${k}"><span class="em">${EM[k]}</span><b>${t.name}</b></button>`).join('')}</div></div>
       <div class="dv-sec"><h3>الثيمات المضافة (${th.length})</h3>${th.length ? `<div class="dv-group">${th.map(t => `<div class="dv-row"><span class="dv-theme" style="flex:1;min-width:0"><span class="em">${EM[t.key]}</span><span class="t" style="display:flex;flex-direction:column;font-weight:600">${esc(t.name)}<small style="color:var(--muted);font-weight:400">${t.from || t.to ? (t.from || '…') + ' ← ' + (t.to || '…') : 'بدون تاريخ، يعمل ما دام مُفعَّلاً'}</small></span></span>${sw(t.on, `data-on="${t.id}"`)}<button class="dv-b" data-ed="${t.id}" aria-label="تعديل">${icon('edit', 16)}</button></div>`).join('')}</div>` : '<p class="dv-empty">لم تضف ثيماً بعد.</p>'}</div>`;
+    $('[data-bgs]', p).onclick = () => go('dev-bgs');
     $$('[data-add]', p).forEach(b => b.onclick = () => { sel = 'new:' + b.dataset.add; go('dev-theme'); });
     $$('[data-on]', p).forEach(i => i.onchange = () => { X.toggleTheme(i.dataset.on); toast(i.checked ? 'تم التفعيل' : 'تم الإيقاف', 'ok'); });
     $$('[data-ed]', p).forEach(b => b.onclick = () => { sel = b.dataset.ed; go('dev-theme'); });
+  } });
+  /* ================= background library ================= */
+  page('dev-bgs', { title: 'مكتبة الخلفيات', sub: true, backTo: 'dev-themes', nav: 'dev-themes', draw(p) {
+    const L = X.listBackgrounds();
+    p.innerHTML = `<button class="dv-btn block" data-new>${icon('plus', 16)} إضافة خلفية</button>
+      <div class="dv-sec"><h3>الخلفيات (${L.length})</h3>${L.length ? `<div class="dv-group">${L.map(b => `<div class="dv-row"><span class="bgs-sw" style="width:46px;height:46px;flex:none;border-radius:10px;background:${swatchCss(b)};background-size:cover"></span><span class="t" style="flex:1;min-width:0;display:flex;flex-direction:column;font-weight:600">${esc(b.name)}<small style="color:var(--muted);font-weight:400">${esc((CATS.find(c => c[0] === b.cat) || [0, ''])[1])}${b.anim !== 'none' ? ' • ' + esc((ANIMS.find(a => a[0] === b.anim) || [0, ''])[1]) : ''}</small></span>${sw(b.on, `data-on="${b.id}"`)}<button class="dv-b" data-ed="${b.id}" aria-label="تعديل">${icon('edit', 16)}</button></div>`).join('')}</div>` : '<p class="dv-empty">لم تضف خلفيات بعد. ما تضيفه هنا يظهر للمستخدمين في «مكتبة الخلفيات».</p>'}</div>`;
+    $('[data-new]', p).onclick = () => { sel = 'new'; go('dev-bg'); };
+    $$('[data-on]', p).forEach(i => i.onchange = () => { X.toggleBackground(i.dataset.on); toast(i.checked ? 'ظهرت للمستخدمين' : 'اختفت من المكتبة', 'ok'); });
+    $$('[data-ed]', p).forEach(b => b.onclick = () => { sel = b.dataset.ed; go('dev-bg'); });
+  } });
+  page('dev-bg', { title: 'خلفية', sub: true, backTo: 'dev-bgs', nav: 'dev-themes', draw(p) {
+    const isNew = sel === 'new'; const t = isNew ? null : X.listBackgrounds().find(x => x.id === sel); if (!isNew && !t) return go('dev-bgs');
+    const st = { kind: t ? t.kind : 'gradient', anim: t ? t.anim : 'none', cat: t ? t.cat : 'colors', file: null, src: t ? t.src : '' };
+    p.innerHTML = `<form class="form dv-form" novalidate>
+      <div class="bgs-phone" id="pv" style="margin:0 auto 10px"><div class="bgs-mock"><div class="bgs-bar"><i></i><b></b></div><div class="bgs-card"></div><div class="bgs-card short"></div></div><span class="bgs-hint">معاينة تفاعلية: حرّك صباعك</span></div>
+      ${field({ label: 'اسم الخلفية' + REQ, name: 'name', value: t ? t.name : '' })}
+      <div class="fld"><label>التصنيف</label><div class="chips">${CATS.filter(c => c[0] !== 'all').map(([k, n]) => `<button type="button" class="chipb ${st.cat === k ? 'on' : ''}" data-cat="${k}">${n}</button>`).join('')}</div></div>
+      <div class="fld"><label>النوع</label><div class="chips">${[['solid', 'لون واحد'], ['gradient', 'تدرّج'], ['image', 'صورة']].map(([k, n]) => `<button type="button" class="chipb ${st.kind === k ? 'on' : ''}" data-kind="${k}">${n}</button>`).join('')}</div></div>
+      <div class="dv-two" data-colors><div class="fld"><label for="c1">اللون الأول</label><div class="inp"><input id="c1" type="color" name="c1" value="${t ? t.c1 : '#1b3f7a'}"></div></div><div class="fld" data-c2><label for="c2">اللون الثاني</label><div class="inp"><input id="c2" type="color" name="c2" value="${t ? t.c2 : '#7a1b4a'}"></div></div></div>
+      <div class="fld" data-img hidden><label for="bf">الصورة (PNG / JPG / WebP حتى 4 ميجا)</label><div class="inp"><input id="bf" type="file" accept="image/png,image/jpeg,image/webp"></div></div>
+      <div class="fld"><label>الحركة</label><div class="chips">${ANIMS.map(([k, n]) => `<button type="button" class="chipb ${st.anim === k ? 'on' : ''}" data-an="${k}">${n}</button>`).join('')}</div></div>
+      <label class="dv-row"><span class="t">إظهارها للمستخدمين</span>${sw(!t || t.on, 'name="on"')}</label>
+      <div class="dv-prog" data-pg hidden></div>
+      <button class="dv-btn block" type="submit">حفظ الخلفية</button>${t ? '<button type="button" class="dv-btn red block" data-del>حذف الخلفية</button>' : ''}</form>`;
+    const f = $('form', p).elements; let fx = null;
+    const rec = () => ({ kind: st.kind, c1: f.c1.value, c2: st.kind === 'gradient' ? f.c2.value : f.c1.value, angle: t ? t.angle : 160, anim: st.anim, src: st.src });
+    const paint = () => { const b = rec(), pv = $('#pv', p); pv.style.background = cssFor(b).replace(' fixed', ''); pv.style.backgroundSize = 'cover'; if (fx) fx.destroy(); fx = mountFx(pv, b, { interactive: true, max: 70, fps: 40 }); $('[data-c2]', p).hidden = st.kind !== 'gradient'; $('[data-colors]', p).hidden = st.kind === 'image'; $('[data-img]', p).hidden = st.kind !== 'image'; };
+    $$('[data-cat]', p).forEach(b => b.onclick = () => { st.cat = b.dataset.cat; $$('[data-cat]', p).forEach(x => x.classList.toggle('on', x === b)); });
+    $$('[data-kind]', p).forEach(b => b.onclick = () => { st.kind = b.dataset.kind; $$('[data-kind]', p).forEach(x => x.classList.toggle('on', x === b)); paint(); });
+    $$('[data-an]', p).forEach(b => b.onclick = () => { st.anim = b.dataset.an; $$('[data-an]', p).forEach(x => x.classList.toggle('on', x === b)); paint(); });
+    f.c1.oninput = f.c2.oninput = paint;
+    f.bf.onchange = () => { const fl = f.bf.files[0]; if (!fl) return; st.file = fl; st.src = URL.createObjectURL(fl); paint(); };
+    paint();
+    $('form', p).onsubmit = async e => { e.preventDefault(); const pg = $('[data-pg]', p); try { await X.saveBackground({ id: t && t.id, name: f.name.value, cat: st.cat, kind: st.kind, c1: f.c1.value, c2: f.c2.value, angle: t ? t.angle : 160, anim: st.anim, file: st.file, on: f.on.checked }, n => { pg.hidden = false; pg.textContent = 'جاري الرفع ' + Math.round(n * 100) + '%'; }); toast('تم الحفظ، ظهرت في مكتبة المستخدمين', 'ok'); go('dev-bgs'); } catch (er) { toast(er.message, 'bad'); } };
+    const d = $('[data-del]', p); if (d) d.onclick = async () => { if (!await confirmSheet({ title: 'حذف الخلفية', text: 'ستختفي من المكتبة، ومن استخدمها ترجع له الخلفية الافتراضية.', ok: 'حذف', danger: true })) return; X.deleteBackground(t.id); go('dev-bgs'); };
   } });
   page('dev-theme', { title: 'ثيم', sub: true, backTo: 'dev-themes', nav: 'dev-themes', draw(p) {
     const isNew = String(sel).startsWith('new:'); const t = isNew ? null : X.listThemes().find(x => x.id === sel); if (!isNew && !t) return go('dev-themes');
