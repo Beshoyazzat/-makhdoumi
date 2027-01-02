@@ -684,10 +684,12 @@ input[type=file]{max-width:100%;min-width:0;width:100%;font-size:.85rem}
 .adbad{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:16px;text-align:center;background:#0b121a;color:#fff}
 .adbad small{color:#cfd9e2;line-height:1.7}
 /* inbox: newest message as a clean reading page */
-.msgpage{max-width:560px;margin:0 auto;padding:22px 20px;border-radius:20px;background:var(--surface-solid);border:1px solid var(--line)}
-.msgpage h2{margin:0 0 14px;font-size:1.25rem;line-height:1.5}
-.msgpage .mp-body{margin:0;line-height:2;font-size:1.02rem;white-space:pre-wrap;color:var(--fg)}
-.msgpage .mp-time{display:block;margin-top:18px;font-size:.72rem;color:var(--muted);opacity:.75}
+.msgpage{max-width:560px;min-height:62vh;margin:0 auto;padding:10px 22px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:18px}
+.msgpage .mp-open{all:unset;cursor:pointer;display:block;max-width:100%;-webkit-tap-highlight-color:transparent}
+.msgpage h2{margin:0 0 14px;font-size:1.35rem;line-height:1.6;font-weight:800}
+.msgpage .mp-body{margin:0;line-height:2.1;font-size:1.08rem;white-space:pre-wrap;color:var(--fg)}
+.msgpage .mp-time{display:block;font-size:.72rem;color:var(--muted);opacity:.75}
+.mp-big{text-align:center;padding:10px 6px 18px}.mp-big h2{margin:0 0 14px;font-size:1.5rem;line-height:1.6}.mp-big p{margin:0;font-size:1.3rem;line-height:2.2;white-space:pre-wrap}
 
 .ct-hero{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;padding:20px 14px;border-radius:22px;background:linear-gradient(135deg,#10264d,#1b3f7a);color:#fff}
 .ct-hero small{color:#cfdcf2}.ct-logo{width:54px;height:54px;border-radius:16px;background:#fff;display:grid;place-items:center;overflow:hidden}.ct-logo img{width:40px;height:40px;object-fit:contain}
@@ -750,3 +752,9 @@ input[type=file]{max-width:100%;min-width:0;width:100%;font-size:.85rem}
 .vz-hb{height:8px;border-radius:99px;background:var(--line);overflow:hidden}.vz-hb i{display:block;height:100%;border-radius:99px}
 .vz-hero{display:flex;align-items:center;gap:16px;padding:16px;border-radius:22px;background:linear-gradient(135deg,color-mix(in srgb,var(--primary) 18%,var(--surface)),var(--surface));border:1px solid var(--line)}
 .vz-hero .vz-ring{width:110px;flex:none;margin:0}.vz-hero .t{display:flex;flex-direction:column;gap:6px}.vz-hero .t small{color:var(--muted)}
+
+/* ---- subscription cards ---- */
+.pay-own{display:flex;flex-direction:column;gap:10px;padding:14px;border-radius:18px;border:1px solid var(--line);background:var(--surface)}
+.pay-dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0}.pay-dl dt{color:var(--muted)}.pay-dl dd{margin:0;text-align:end}
+.pay-exp{border-color:color-mix(in srgb,var(--red) 50%,var(--line))}
+.dv-sub{margin:10px 0 4px;font-size:.85rem;color:var(--muted)}

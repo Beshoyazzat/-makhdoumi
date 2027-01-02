@@ -8,7 +8,7 @@ const URL = 'https://pvzriqtlrycclfpbtcyh.supabase.co';
 const KEY = 'sb_publishable_rSoz_xh4vkQ-jVTuzECHaQ_VhObt_76';
 const SDK = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
 // Settings the developer controls and every user reads.
-export const PUBLIC_KEYS = ['plans', 'locks', 'maint', 'cardPrices', 'payInfo', 'ads', 'contacts', 'aiFree', 'update', 'themes', 'backgrounds', 'sounds', 'maintWin', 'hiddenCards', 'site', 'splash', 'about', 'broadcasts'];
+export const PUBLIC_KEYS = ['plans', 'locks', 'maint', 'cardPrices', 'payInfo', 'ads', 'contacts', 'aiFree', 'update', 'themes', 'backgrounds', 'sounds', 'maintWin', 'hiddenCards', 'site', 'splash', 'about', 'broadcasts', 'idTemplates'];
 // Service data lives in one generic table; the database decides who may read or write each row (membership based).
 const REC = ['services', 'memberships', 'members', 'classes', 'curriculum', 'followups', 'distributions', 'messages', 'archives', 'attendance', 'recitation', 'servantAtt', 'chats', 'feedback', 'subs'];
 const DEV_REC = ['services', 'memberships', 'members', 'classes', 'subs'];

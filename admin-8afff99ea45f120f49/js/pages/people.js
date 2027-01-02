@@ -123,7 +123,7 @@ export function register(reg, go) {
       <div class="card sect-card"><h2>البيانات الأساسية</h2>
         ${field({ label: 'الاسم ثلاثي' + REQ, name: 'name', value: m ? m.name : '', ic: 'user', ph: 'اكتب اسم المخدوم' })}
         ${field({ label: 'رقم المخدوم' + REQ, name: 'phone', value: m ? m.phone : '', ltr: true, mode: 'tel', ic: 'phone', ph: '01xxxxxxxxx' })}
-        <div class="fld"><label for="cl">الفصل${REQ}</label><div class="inp">${icon('cap', 18)}<select id="cl" name="classId"><option value="">اختر الفصل</option>${classes.map(c => `<option value="${c.id}" ${(m && m.classId === c.id) || (!m && filterClass === c.id) ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}${scoped ? '' : `<option value="exception" ${(m && m.exception) || (!m && filterClass === 'none') ? 'selected' : ''}>استثناء (لا فصل له أو سنه أكبر من الفصول)</option>`}</select></div>${classes.length || !scoped ? '<span class="hint">الاستثناء للمخدوم الذي ليس له فصل مناسب، أو سنه أكبر من كل الفصول.</span>' : ''}</div></div></div>
+        <div class="fld"><label for="cl">الفصل${REQ}</label><div class="inp">${icon('cap', 18)}<select id="cl" name="classId"><option value="">اختر الفصل</option>${classes.map(c => `<option value="${c.id}" ${(m && m.classId === c.id) || (!m && filterClass === c.id) ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}${m && m.exception ? `<option value="exception" selected>بدون فصل (مخدوم قديم)</option>` : ''}</select></div>${classes.length ? '' : '<span class="hint">أضف فصلاً أولاً من صفحة الفصول ثم ارجع لإضافة المخدوم.</span>'}</div></div></div>
       <div class="card sect-card"><h2>تفاصيل إضافية</h2>
         <div class="fld"><label>تاريخ الميلاد</label><div class="trio">${sel('bd', 'اليوم', Array.from({ length: 31 }, (_, i) => [i + 1, i + 1]), bd)}${sel('bm', 'الشهر', MONTHS.map((t, i) => [i + 1, t]), bm)}${sel('by', 'السنة', Array.from({ length: 40 }, (_, i) => [thisYear - i, thisYear - i]), by)}</div></div>
         <div class="fld"><label for="ad">العنوان بالتفصيل${REQ}</label><div class="inp">${icon('pin', 18)}<textarea id="ad" name="address" placeholder="الشارع، المنطقة، علامة مميزة" style="min-height:72px">${esc(m ? m.address : '')}</textarea></div></div>
@@ -141,6 +141,7 @@ export function register(reg, go) {
       const p2 = n => String(n).padStart(2, '0');
       const part = [d.by, d.bm, d.bd].filter(Boolean).length;
       guard($('form .btn[type=submit]', v), async () => {
+        if (!d.classId) throw Object.assign(new Error(classes.length ? 'اختر الفصل أولاً' : 'أضف فصلاً أولاً من صفحة الفصول'), { user: true });
         if (part && part < 3) throw Object.assign(new Error('أكمل تاريخ الميلاد (اليوم والشهر والسنة) أو اتركه فارغاً'), { user: true });
         const birthday = part === 3 ? `${d.by}-${p2(d.bm)}-${p2(d.bd)}` : '';
         const saved = P.saveMember(sid, { ...d, birthday, id: m && m.id, photo });

@@ -10,25 +10,30 @@ let chosen = { planId: '', method: '', company: '', reqId: '' };
 const copy = async t => { try { await navigator.clipboard.writeText(t); toast('تم النسخ', 'ok'); } catch { toast('انسخ الرقم يدوياً', 'warn'); } };
 const cardNames = p => p.all ? ['كل الميزات'] : p.cards.map(k => (CARDS.find(c => c.key === k) || { title: k }).title);
 const steps = n => `<ol class="pay-steps">${['اختيار الباقة', 'طريقة الدفع', 'بيانات التحويل', 'إرسال الطلب'].map((t, i) => `<li class="${i < n ? 'done' : i === n ? 'on' : ''}"><i>${i < n ? icon('check', 13) : i + 1}</i><span>${t}</span></li>`).join('')}</ol>`;
-const planBox = p => `<div class="pay-sum"><span class="pay-crown">${icon('gem', 26)}</span><div><b>${esc(p.name)}</b><small>${p.days ? p.days + ' يوم' : ''}</small></div><strong>${esc(p.price || '—')}</strong></div>`;
+const planBox = p => `<div class="pay-sum"><span class="pay-crown">${icon('gem', 26)}</span><div><b>${esc(p.name)}</b><small>${Pl.planLen(p)}</small></div><strong>${esc(p.price || '—')}</strong></div>`;
 const planOf = id => Pl.listPlans().find(p => p.id === id);
 
 export function register(reg, go) {
   /* ---- 1. plans ---- */
   reg('acc-subs', { ...sub, backTo: 'account', title: 'الباقات',
     mount(v, ctx) {
-      const sid = ctx.service.id, subs = Pl.activeSubs(sid), plans = Pl.listPlans(), c = Pl.getContacts(), reqs = Pl.myPayReqs();
+      const sid = ctx.service.id, all = Pl.allSubs(sid), act = all.filter(x => x.active), plans = Pl.listPlans(), c = Pl.getContacts(), reqs = Pl.myPayReqs();
       const last = reqs[0];
-      const fmt = t => fmtDate(new Date(t).toISOString().slice(0, 10));
+      const fmt = t => new Date(t).toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'long', year: 'numeric' });
+      const soon = act.some(x => x.left <= 7);
+      const showPlans = !act.length || soon;   // a subscriber sees only his own plan (plus renew when it is about to end)
+      const cur = x => { const total = Math.max(1, x.until - x.start), pct = Math.min(100, Math.max(0, Math.round((Date.now() - x.start) / total * 100))); return `<article class="pay-own"><div class="mrow"><span class="cls-ic">${icon('gem', 20)}</span><span class="nm">${esc(x.planName)}<small>${x.plan ? esc(Pl.planLen(x.plan)) : ''}</small></span><span class="tag-pill ${x.left <= 3 ? 'orange' : 'green'}">${x.left <= 3 ? 'ينتهي قريباً' : 'فعّال'}</span></div>
+          <dl class="pay-dl"><dt>بدأ في</dt><dd>${fmt(x.start)}</dd><dt>ينتهي في</dt><dd>${fmt(x.until)}</dd><dt>المتبقي</dt><dd><b>${x.left}</b> يوم</dd></dl><div class="vz-hb"><i style="width:${pct}%;background:${x.left <= 3 ? 'var(--orange,#f59e0b)' : 'var(--green)'}"></i></div>${x.left <= 7 ? `<button class="btn block" data-plan="${x.planId}" style="margin-top:10px">جدّد الاشتراك ${icon('gem', 16)}</button>` : ''}</article>`; };
+      const expired = !act.length && all[0] ? `<section class="card pay-exp"><h2>${icon('clock', 18)} انتهى اشتراكك</h2><p class="sub">انتهت باقة «${esc(all[0].planName)}» بتاريخ ${fmt(all[0].until)}. محتاج تجدّد لإعادة فتح الكروت المقفولة.</p></section>` : '';
       v.innerHTML = `<div class="pay-wrap">
-        ${subs.length ? `<section class="card pay-cur"><h2>${icon('check', 18)} اشتراكك الحالي</h2>${subs.map(x => `<div class="mrow"><span class="cls-ic">${icon('gem', 20)}</span><span class="nm">${esc(x.plan.name)}<small>ينتهي ${fmt(x.until)}</small></span><span class="tag-pill green">فعّال</span></div>`).join('')}</section>` : ''}
+        ${act.length ? `<section class="card pay-cur"><h2>${icon('check', 18)} اشتراكك الحالي</h2>${act.map(cur).join('')}</section>` : expired}
         ${last && last.status !== 'approved' ? `<button class="pay-banner ${last.status}" data-req="${last.id}">${icon(last.status === 'pending' ? 'clock' : 'x', 20)}<span><b>${last.status === 'pending' ? 'طلبك قيد المراجعة' : 'تم رفض آخر طلب'}</b><small>${esc(last.planName)}${last.status === 'rejected' && last.note ? ' • ' + esc(last.note) : ''}</small></span>${icon('left', 16)}</button>` : ''}
-        <div class="pay-plans">${plans.length ? plans.map(p => `<article class="pay-plan ${p.badge ? 'hot' : ''}">
+        <div class="pay-plans">${!showPlans ? '' : plans.length ? plans.filter(p => !act.some(x => x.planId === p.id && x.left > 7)).map(p => `<article class="pay-plan ${p.badge ? 'hot' : ''}">
           <span class="pay-crown big">${icon('gem', 38)}</span>${p.badge ? `<em class="pay-badge">${esc(p.badge)}</em>` : ''}
           <h3>${esc(p.name)}</h3>${p.desc ? `<p>${esc(p.desc)}</p>` : ''}
-          <div class="pay-price"><b>${esc(p.price || 'بدون سعر')}</b>${p.oldPrice ? `<s>${esc(p.oldPrice)}</s>` : ''}${p.days ? `<small>/ ${p.days} يوم</small>` : ''}</div>
+          <div class="pay-price"><b>${esc(p.price || 'بدون سعر')}</b>${p.oldPrice ? `<s>${esc(p.oldPrice)}</s>` : ''}${Pl.planLen(p) ? `<small>/ ${Pl.planLen(p)}</small>` : ''}</div>
           <ul>${cardNames(p).map(n => `<li>${icon('check', 15)} ${esc(n)}</li>`).join('')}</ul>
-          <button class="btn block" data-plan="${p.id}">اشترك الآن ${icon('gem', 16)}</button></article>`).join('') : '<section class="card"><p class="sub">لا توجد باقات متاحة الآن. سيتم إضافتها قريباً.</p></section>'}</div>
+          <button class="btn block" data-plan="${p.id}">${all.some(x => x.planId === p.id) ? 'جدّد الاشتراك' : 'اشترك الآن'} ${icon('gem', 16)}</button></article>`).join('') : '<section class="card"><p class="sub">لا توجد باقات متاحة الآن. سيتم إضافتها قريباً.</p></section>'}</div>
         ${c.whatsapp ? `<a class="btn glass block" target="_blank" rel="noopener" href="${Pl.waLink(c.whatsapp, 'السلام عليكم، عندي استفسار عن الاشتراك في خدمة ' + ctx.service.name)}">${icon('msg', 18)} استفسار عبر واتساب</a>` : ''}</div>`;
       $$('[data-plan]', v).forEach(b => b.onclick = () => {
         if (!Pl.payMethods().length) return toast('الدفع غير متاح حالياً، تواصل معنا', 'warn');

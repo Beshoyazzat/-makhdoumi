@@ -85,8 +85,8 @@ export function saveMember(sid, d) {
   const adr = String(d.address || '').trim(); if (adr.length < 5) throw fail('اكتب العنوان بالتفصيل (5 أحرف على الأقل)');
   if (d.birthday && (!/^\d{4}-\d{2}-\d{2}$/.test(d.birthday) || d.birthday > new Date().toISOString().slice(0, 10) || d.birthday < '1940-01-01')) throw fail('تاريخ الميلاد غير صحيح');
   const sc = scopeOf(sid); if (sc !== null) d = { ...d, classId: sc };
-  const exception = d.classId === 'exception';
-  if (!exception) { if (!d.classId) throw fail('اختر الفصل، أو اختر «استثناء» إن لم يكن له فصل'); if (!D().classes.some(c => c.id === d.classId && c.serviceId === sid)) throw fail('الفصل غير موجود'); }
+  const exception = d.classId === 'exception' && !!d.id;
+  if (!exception) { if (!d.classId) throw fail('اختر الفصل أولاً'); if (!D().classes.some(c => c.id === d.classId && c.serviceId === sid)) throw fail('الفصل غير موجود'); }
   const dup = D().members.find(m => m.serviceId === sid && m.id !== d.id && normAr(m.name) === normAr(n.value));
   if (dup) throw fail('يوجد مخدوم بنفس الاسم بالفعل (الكود ' + dup.code + ')');
   const rec = { name: n.value, phone: p.value, parentPhone: pp.value, birthday: d.birthday || '', address: adr.slice(0, 150), classId: exception ? '' : d.classId, exception, notes: String(d.notes || '').trim().slice(0, 300), photo: d.photo === undefined ? undefined : d.photo };

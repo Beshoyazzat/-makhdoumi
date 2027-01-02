@@ -20,6 +20,7 @@ export function register(reg, go) {
       if (!W.available()) { v.innerHTML = `<div class="nv-page">${notice('«فلوس خدمتي» تحتاج اتصالاً بالإنترنت لحماية الأموال وتسجيلها. افتح الموقع الأساسي.', 'wallet')}</div>`; return; }
       v.innerHTML = '<div class="nv-page"><div class="skeleton" style="height:180px;border-radius:24px"></div></div>';
       let st; try { st = await W.status(sid); } catch (e) { v.innerHTML = `<div class="nv-page">${notice(esc(e.message))}</div>`; return; }
+      if (!st.view && st.dep) return depositOnly(v, sid);
       if (!st.view) { v.innerHTML = `<div class="nv-page">${notice('ليست لديك صلاحية دخول «فلوس خدمتي». اطلب من مسؤول الخدمة أو أمينها منحك الصلاحية.')}</div>`; return; }
       if (!st.hasPassword) {
         if (!st.manage) { v.innerHTML = `<div class="nv-page">${notice('لم يتم إعداد كلمة مرور «فلوس خدمتي» بعد. اطلب من مسؤول الخدمة إعدادها.')}</div>`; return; }
@@ -97,6 +98,18 @@ export function register(reg, go) {
     draw();
   }
 
+  const depositOnly = (v, sid) => {
+    const now = new Date().toLocaleString('ar-EG-u-nu-latn', { dateStyle: 'full', timeStyle: 'short' });
+    v.innerHTML = `<div class="nv-page"><section class="card nv-card"><h2><span class="ico green">${icon('plus', 18)}</span> إضافة مبلغ لفلوس خدمتي</h2><p class="sub">يمكنك إضافة مبلغ فقط. الرصيد وباقي الحركات تظهر لمسؤول الخدمة.</p>
+      <form class="form" novalidate>${field({ label: 'المبلغ (جنيه)', name: 'amount', ic: 'wallet', mode: 'decimal', ltr: true, ph: '0' })}${field({ label: 'اسم الشخص الذي أودع', name: 'person', ic: 'user' })}${field({ label: 'ملاحظات (اختياري)', name: 'note', ic: 'edit' })}
+      <p class="sub">التاريخ والوقت يُسجَّلان تلقائياً: ${now}</p><button class="btn green block" type="submit">تأكيد الإضافة</button></form></section></div>`;
+    const f = $('form', v); f.onsubmit = e => { e.preventDefault(); const el = f.elements; guard($('.btn', f), async () => {
+      const a = Number(String(el.amount.value).replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(',', '.'));
+      if (!(a > 0)) return toast('اكتب مبلغاً صحيحاً', 'bad');
+      try { await W.tx(sid, '', 'deposit', a, el.person.value, el.note.value); f.reset(); toast('تمت إضافة المبلغ', 'ok'); } catch (er) { toast(er.message, 'bad'); }
+    }); };
+  };
+
   reg('wallet-settings', {
     access: 'service', title: 'إعدادات فلوس خدمتي', back: true, backTo: 'wallet',
     async mount(v, ctx) {
@@ -105,20 +118,19 @@ export function register(reg, go) {
       if (!st.manage) { v.innerHTML = `<div class="nv-page">${notice('هذه الإعدادات لمسؤول الخدمة وأمينها فقط.')}</div>`; return; }
       let list = []; try { list = (await W.perms(sid)).list; } catch (e) { toast(e.message, 'bad'); }
       const roleName = { assistant: 'أمين مساعد', servant: 'خادم' };
+      const LV = [['none', 'بدون'], ['add', 'إضافة فقط'], ['view', 'عرض'], ['full', 'إيداع وسحب']]; const lvl = m => m.tx ? 'full' : m.view ? 'view' : m.dep ? 'add' : 'none';
       v.innerHTML = `<div class="nv-page"><section class="card nv-card"><h2><span class="ico violet">${icon('lock', 18)}</span> ${st.hasPassword ? 'تغيير كلمة المرور' : 'إعداد كلمة المرور'}</h2>
         <form class="form" id="pwf" novalidate>${st.hasPassword ? field({ label: 'كلمة المرور الحالية', name: 'old', type: 'password', ic: 'lock', ac: 'off' }) : ''}${field({ label: 'كلمة المرور الجديدة', name: 'p1', type: 'password', ic: 'lock', ac: 'new-password' })}${field({ label: 'تأكيد كلمة المرور الجديدة', name: 'p2', type: 'password', ic: 'lock', ac: 'new-password' })}<button class="btn block" type="submit">حفظ</button></form></section>
         <section class="card nv-card"><h2><span class="ico violet">${icon('users', 18)}</span> من يستطيع الدخول والتنفيذ؟</h2>
-          <p class="sub">مسؤول الخدمة وأمينها لهما كل الصلاحيات. باقي الأعضاء لا يدخلون إلا بصلاحية صريحة من هنا.</p>
-          ${list.length ? `<div class="list">${list.map(m => `<div class="mrow"><span class="nm">${esc(m.name)}<small>${roleName[m.role] || m.role}</small></span><span class="row" style="gap:6px"><button class="chipb ${m.view ? 'on' : ''}" data-v="${m.userId}">عرض</button><button class="chipb ${m.tx ? 'on' : ''}" data-x="${m.userId}">إيداع وسحب</button></span></div>`).join('')}</div>` : '<p class="sub">لا يوجد أعضاء آخرون في الخدمة.</p>'}</section></div>`;
+          <p class="sub">مسؤول الخدمة وأمينها لهما كل الصلاحيات. «إضافة فقط»: يضيف مبلغاً من غير ما يرى الرصيد أو الحركات. «عرض»: يرى فقط. «إيداع وسحب»: يرى وينفّذ.</p>
+          ${list.length ? `<div class="list">${list.map(m => `<div class="mrow"><span class="nm">${esc(m.name)}<small>${roleName[m.role] || m.role}</small></span><span class="row" style="gap:6px;flex-wrap:wrap">${LV.map(([k, t]) => `<button class="chipb ${lvl(m) === k ? 'on' : ''}" data-lv="${m.userId}:${k}">${t}</button>`).join('')}</span></div>`).join('')}</div>` : '<p class="sub">لا يوجد أعضاء آخرون في الخدمة.</p>'}</section></div>`;
       const f = $('#pwf', v); bindForm(f);
       f.onsubmit = e => { e.preventDefault(); const el = f.elements; guard($('.btn', f), async () => {
         if (el.p1.value !== el.p2.value) return toast('كلمتا المرور غير متطابقتين', 'bad');
         try { await W.setPassword(sid, el.old ? el.old.value : '', el.p1.value); session = null; toast('تم حفظ كلمة المرور', 'ok'); go('wallet'); } catch (er) { toast(er.message, 'bad'); }
       }); };
-      const upd = async (uid, view, txp) => { try { await W.setPerm(sid, uid, view, txp); const m = list.find(x => x.userId === uid); m.view = view || txp; m.tx = txp; toast('تم الحفظ', 'ok'); mount2(); } catch (er) { toast(er.message, 'bad'); } };
-      const mount2 = () => { $$('[data-v]', v).forEach(b => { const m = list.find(x => x.userId === b.dataset.v); b.classList.toggle('on', m.view); }); $$('[data-x]', v).forEach(b => { const m = list.find(x => x.userId === b.dataset.x); b.classList.toggle('on', m.tx); }); };
-      $$('[data-v]', v).forEach(b => b.onclick = () => { const m = list.find(x => x.userId === b.dataset.v); upd(m.userId, !m.view, m.view ? false : m.tx); });
-      $$('[data-x]', v).forEach(b => b.onclick = () => { const m = list.find(x => x.userId === b.dataset.x); upd(m.userId, m.view || !m.tx, !m.tx); });
+      $$('[data-lv]', v).forEach(b => b.onclick = async () => { const [uid, k] = b.dataset.lv.split(':'); const m = list.find(x => x.userId === uid);
+        try { await W.setPerm(sid, uid, k === 'view' || k === 'full', k === 'full', k === 'add'); m.view = k === 'view' || k === 'full'; m.tx = k === 'full'; m.dep = k === 'add'; toast('تم الحفظ', 'ok'); $$(`[data-lv^="${uid}:"]`, v).forEach(x => x.classList.toggle('on', x === b)); } catch (er) { toast(er.message, 'bad'); } });
     }
   });
 }

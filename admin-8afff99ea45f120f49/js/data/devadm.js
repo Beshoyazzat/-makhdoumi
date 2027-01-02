@@ -2,7 +2,7 @@
 import * as DB from './db.js';
 import * as Cloud from './cloud.js';
 import { fail } from './auth.js';
-import { plat } from './platform.js';
+import { plat, addMonths, planUntil, allIdTemplates } from './platform.js';
 import { DEV, DEV_PHONE } from '../config.js';
 const DEV_PHONE_REF = () => DEV_PHONE;
 import { uid, vText, clone, makePass, checkPass } from '../core/util.js';
@@ -16,7 +16,7 @@ export function overview() {
   need(); const d = DB.get(), P = plat(), now = Date.now(), day = 864e5;
   return { payNew: ((P.payReqs || []).filter(r => r.status === 'pending').length), users: d.users.length, banned: d.users.filter(u => u.banned).length, newUsers: d.users.filter(u => now - u.createdAt < 7 * day).length, services: d.services.length, suspended: d.services.filter(x => x.suspended).length, members: d.members.length, classes: d.classes.length, attendance: d.attendance.length, subs: P.subs.filter(s => s.until > now).length, expiring: P.subs.filter(s => s.until > now && s.until - now < 7 * day).length, plans: P.plans.length, ads: P.ads.length, threads: P.threads.length, unread: P.threads.reduce((a, t) => a + t.unreadDev, 0), locks: P.locks.length, maint: P.maint.length, aiUsed: Object.values(P.aiUsage).reduce((a, b) => a + b, 0), apps: Ap.apps().length, newApps: Ap.apps().filter(a => a.status === 'new').length, upcoming: Ap.visits().bookings.filter(b => b.date >= new Date().toISOString().slice(0, 10)).length };
 }
-export function listUsers() { need(); const d = DB.get(), P = plat(); return d.users.map(u => ({ id: u.id, name: u.name, phone: u.phone, email: u.email || '', createdAt: u.createdAt, banned: u.banned || null, services: d.memberships.filter(m => m.userId === u.id).length, aiUsed: P.aiUsage[u.id] || 0, lastSeen: Math.max(0, ...d.sessions.filter(s => s.userId === u.id).map(s => s.lastSeen || 0)) })); }
+export function listUsers() { need(); const d = DB.get(), P = plat(); return d.users.map(u => ({ id: u.id, name: u.name, phone: u.phone, email: u.email || '', createdAt: u.createdAt, banned: u.banned || null, services: d.memberships.filter(m => m.userId === u.id).length, owned: d.memberships.filter(m => m.userId === u.id && m.role === 'owner').length, aiUsed: P.aiUsage[u.id] || 0, lastSeen: Math.max(0, ...d.sessions.filter(s => s.userId === u.id).map(s => s.lastSeen || 0)) })); }
 export function userDetail(id) {
   need(); const d = DB.get(), u = d.users.find(x => x.id === id); if (!u) return null; const P = plat();
   return { ...listUsers().find(x => x.id === id), memberships: d.memberships.filter(m => m.userId === id).map(m => { const s = d.services.find(x => x.id === m.serviceId); return { serviceId: m.serviceId, name: s ? s.name : '—', church: s ? s.church : '', role: m.role }; }), devices: d.sessions.filter(s => s.userId === id && s.active).length, sessions: d.sessions.filter(s => s.userId === id).length, thread: (P.threads.find(t => t.userId === id) || {}).id || null };
@@ -24,7 +24,7 @@ export function userDetail(id) {
 export function listServices() {
   need(); const d = DB.get();
   return d.services.map(s => { const own = d.memberships.find(m => m.serviceId === s.id && m.role === 'owner'), u = own && d.users.find(x => x.id === own.userId);
-    return { id: s.id, name: s.name, church: s.church, stage: s.stage, days: s.days || [], suspended: !!s.suspended, createdAt: s.createdAt, owner: u ? u.name : '—', ownerId: u ? u.id : '', ownerPhone: u ? u.phone : '', team: d.memberships.filter(m => m.serviceId === s.id).length, members: d.members.filter(m => m.serviceId === s.id).length, classes: d.classes.filter(c => c.serviceId === s.id).length, attendance: d.attendance.filter(a => a.serviceId === s.id).length, subs: plat().subs.filter(x => x.serviceId === s.id && x.until > Date.now()).map(x => ({ id: x.id, name: (plat().plans.find(p => p.id === x.planId) || {}).name || '—', until: x.until })) }; });
+    return { id: s.id, name: s.name, church: s.church, stage: s.stage, days: s.days || [], suspended: !!s.suspended, createdAt: s.createdAt, owner: u ? u.name : '—', ownerId: u ? u.id : '', ownerPhone: u ? u.phone : '', team: d.memberships.filter(m => m.serviceId === s.id).length, members: d.members.filter(m => m.serviceId === s.id).length, classes: d.classes.filter(c => c.serviceId === s.id).length, attendance: d.attendance.filter(a => a.serviceId === s.id).length, subs: plat().subs.filter(x => x.serviceId === s.id && x.until > Date.now()).map(x => ({ id: x.id, name: (plat().plans.find(p => p.id === x.planId) || {}).name || x.planName || '—', start: x.start || x.grantedAt, until: x.until })), subsOld: plat().subs.filter(x => x.serviceId === s.id && x.until <= Date.now()).map(x => ({ id: x.id, name: (plat().plans.find(p => p.id === x.planId) || {}).name || x.planName || '—', start: x.start || x.grantedAt, until: x.until })) }; });
 }
 export function setBan(userId, on, reason = '') {
   need(); const d = DB.get(), u = d.users.find(x => x.id === userId); if (!u) throw fail('المستخدم غير موجود');
@@ -40,18 +40,37 @@ export function deleteServiceHard(serviceId) {
 }
 
 /* plans */
-export function savePlan({ id, name, price, oldPrice, badge, days, cards, all, desc, promo }) {
+export function savePlan({ id, name, price, oldPrice, badge, days, months, cards, all, desc, promo, lockKeys }) {
   const P = need(); const n = vText(name, 'اسم الباقة', 2, 40); if (!n.ok) throw fail(n.msg);
-  const d = Math.round(+days); if (!(d >= 1 && d <= 3650)) throw fail('المدة بالأيام من 1 إلى 3650');
+  const mo = Math.round(+months || 0), d = Math.round(+days || 0);
+  if (mo) { if (!(mo >= 1 && mo <= 60)) throw fail('المدة بالشهور من 1 إلى 60'); } else if (!(d >= 1 && d <= 3650)) throw fail('المدة بالأيام من 1 إلى 3650');
   if (!all && !(cards || []).length) throw fail('اختر كارتاً واحداً على الأقل أو «كل الميزات»');
-  const rec = { name: n.value, price: String(price || '').trim().slice(0, 30), oldPrice: String(oldPrice || '').trim().slice(0, 30), badge: String(badge || '').trim().slice(0, 20), days: d, cards: all ? [] : cards, all: !!all, desc: String(desc || '').trim().slice(0, 140), promo: promo && promo.on ? { on: true, title: String(promo.title || '').trim().slice(0, 50), text: String(promo.text || '').trim().slice(0, 140), max: Math.max(0, Math.min(99, Math.round(+promo.max || 0))), every: Math.max(1, Math.min(720, Math.round(+promo.every || 24))) } : { on: false } };
+  const rec = { name: n.value, price: String(price || '').trim().slice(0, 30), oldPrice: String(oldPrice || '').trim().slice(0, 30), badge: String(badge || '').trim().slice(0, 20), months: mo, days: mo ? 0 : d, cards: all ? [] : cards, all: !!all, desc: String(desc || '').trim().slice(0, 140), promo: promo && promo.on ? { on: true, title: String(promo.title || '').trim().slice(0, 50), text: String(promo.text || '').trim().slice(0, 140), max: Math.max(0, Math.min(99, Math.round(+promo.max || 0))), every: Math.max(1, Math.min(720, Math.round(+promo.every || 24))) } : { on: false } };
   if (id) { const p = P.plans.find(x => x.id === id); if (!p) throw fail('الباقة غير موجودة'); Object.assign(p, rec); } else P.plans.push({ id: uid(), ...rec });
+  // linked with the cards: what the plan covers becomes "needs a subscription" (people who already have the plan are not affected)
+  P.autoLocks = P.autoLocks || [];
+  for (const k of (lockKeys || [])) { if (!P.locks.includes(k)) { P.locks.push(k); P.autoLocks.push(k); } }
   DB.commit();
 }
-export function deletePlan(id) { const P = need(); if (P.subs.some(s => s.planId === id && s.until > Date.now())) throw fail('توجد اشتراكات فعّالة على هذه الباقة'); P.plans = P.plans.filter(p => p.id !== id); DB.commit(); }
-export function grant(serviceId, planId, days) {
-  const P = need(), plan = P.plans.find(p => p.id === planId); if (!plan) throw fail('اختر باقة'); const dd = Math.round(+days || plan.days);
-  P.subs.push({ id: uid(), serviceId, planId, grantedAt: Date.now(), until: Date.now() + dd * 864e5 }); DB.commit();
+export function deletePlan(id) {
+  const P = need(); if (P.subs.some(s => s.planId === id && s.until > Date.now())) throw fail('توجد اشتراكات فعّالة على هذه الباقة');
+  P.plans = P.plans.filter(p => p.id !== id);
+  // cards this plan had locked automatically open again, unless another plan still covers them
+  const covered = new Set(P.plans.flatMap(p => p.all ? ['*'] : p.cards)); const keep = P.plans.some(p => p.all);
+  P.autoLocks = (P.autoLocks || []).filter(k => { if (keep || covered.has(k)) return true; P.locks = P.locks.filter(x => x !== k); return false; });
+  DB.commit();
+}
+export function planLockPreview(keys) { const P = need(); return (keys || []).filter(k => !P.locks.includes(k)); }
+/* adds a subscription: a renewal starts when the current one ends, so no day is lost */
+function addSub(P, serviceId, plan, o = {}) {
+  const now = Date.now(), cur = P.subs.filter(s => s.serviceId === serviceId && s.planId === plan.id && s.until > now).sort((a, b) => b.until - a.until)[0];
+  const start = cur ? cur.until : now;
+  const until = o.months ? addMonths(start, o.months) : o.days ? start + o.days * 864e5 : planUntil(plan, start);
+  P.subs.push({ id: uid(), serviceId, planId: plan.id, planName: plan.name, grantedAt: now, start, until });
+}
+export function grant(serviceId, planId, months, days) {
+  const P = need(), plan = P.plans.find(p => p.id === planId); if (!plan) throw fail('اختر باقة');
+  addSub(P, serviceId, plan, { months: Math.round(+months || 0), days: Math.round(+days || 0) }); DB.commit();
 }
 export function revoke(subId) { const P = need(); P.subs = P.subs.filter(s => s.id !== subId); DB.commit(); }
 
@@ -157,7 +176,7 @@ export async function saveSounds({ message, reminder, msgFile, remFile }) {
 
 /* ---- background library ---- */
 export const listBackgrounds = () => clone(need().backgrounds || []);
-export async function saveBackground({ id, name, cat, kind, c1, c2, angle, anim, file, on }, onProgress = () => {}) {
+export async function saveBackground({ id, name, cat, kind, c1, c2, angle, anim, file, on, items = [] }, onProgress = () => {}) {
   const P = need(); P.backgrounds = P.backgrounds || [];
   const old = id && P.backgrounds.find(x => x.id === id);
   const nm = String(name || '').trim().slice(0, 40); if (!nm) throw fail('اكتب اسم الخلفية');
@@ -173,7 +192,21 @@ export async function saveBackground({ id, name, cat, kind, c1, c2, angle, anim,
     }
     if (!src) throw fail('اختر صورة للخلفية');
   }
-  const rec = { name: nm, cat: ['colors', 'feasts', 'church', 'nature', 'motion'].includes(cat) ? cat : 'colors', kind, c1: col(c1), c2: col(c2), angle: Math.max(0, Math.min(360, Math.round(+angle || 160))), anim: ['none', 'drift', 'snow', 'stars', 'bubbles', 'crosses', 'sparkle', 'petals'].includes(anim) ? anim : 'none', src: kind === 'image' ? src : '', srcPath: kind === 'image' ? srcPath : undefined, on: !!on };
+  const outItems = [];
+  for (const it of (items || []).slice(0, 12)) {
+    const o = { id: String(it.id || uid()).slice(0, 40), kind: it.kind === 'image' ? 'image' : 'emoji', x: Math.max(0, Math.min(1, +it.x || .5)), y: Math.max(0, Math.min(1, +it.y || .5)), size: Math.max(.04, Math.min(.9, +it.size || .2)), src: String(it.src || '') };
+    if (o.kind === 'image') {
+      if (it.file) {
+        if (!/^image\/(png|jpe?g|webp|gif)$/.test(it.file.type)) throw fail('صورة العنصر لازم تكون PNG أو JPG أو WebP');
+        if (it.file.size > 2 * 1024 * 1024) throw fail('صورة العنصر أكبر من 2 ميجا');
+        if (!Fl.available()) throw fail('الرفع غير متاح الآن (يلزم الاتصال)');
+        const r = await Fl.upload('bg', it.file, onProgress, undefined, 'ads'); o.src = Fl.publicUrl('ads', r.path);
+      }
+      if (!/^https:\/\//.test(o.src)) continue;
+    } else { o.src = o.src.slice(0, 8); if (!o.src) continue; }
+    outItems.push(o);
+  }
+  const rec = { items: outItems, name: nm, cat: ['colors', 'feasts', 'church', 'nature', 'motion'].includes(cat) ? cat : 'colors', kind, c1: col(c1), c2: col(c2), angle: Math.max(0, Math.min(360, Math.round(+angle || 160))), anim: ['none', 'drift', 'snow', 'stars', 'bubbles', 'crosses', 'sparkle', 'petals'].includes(anim) ? anim : 'none', src: kind === 'image' ? src : '', srcPath: kind === 'image' ? srcPath : undefined, on: !!on };
   if (old) Object.assign(old, rec); else P.backgrounds.push({ id: uid(), createdAt: Date.now(), ...rec });
   DB.commit();
 }
@@ -215,7 +248,7 @@ export function listPayReqs() { const P = need(); return clone(P.payReqs || []).
 export function decidePay(id, approve, note) {
   const P = need(), r = (P.payReqs || []).find(x => x.id === id); if (!r) throw fail('الطلب غير موجود');
   if (r.status !== 'pending') throw fail('تم البت في هذا الطلب من قبل');
-  if (approve) { const plan = P.plans.find(p => p.id === r.planId); if (!plan) throw fail('الباقة لم تعد موجودة، أضفها أو اختر غيرها'); P.subs.push({ id: uid(), serviceId: r.serviceId, planId: r.planId, grantedAt: Date.now(), until: Date.now() + (plan.days || 30) * 864e5 }); }
+  if (approve) { const plan = P.plans.find(p => p.id === r.planId); if (!plan) throw fail('الباقة لم تعد موجودة، أضفها أو اختر غيرها'); addSub(P, r.serviceId, plan); }
   r.status = approve ? 'approved' : 'rejected'; r.note = String(note || '').trim().slice(0, 200); r.decidedAt = Date.now(); DB.commit();
 }
 export function savePayInfo({ wallet, instapay, bank }) {
@@ -226,3 +259,26 @@ export function savePayInfo({ wallet, instapay, bank }) {
     bank: { on: !!bank.on, bank: t(bank.bank, 60), account: t(bank.account, 40), name: t(bank.name, 60) }
   }; DB.commit();
 }
+
+/* ---- member ID card templates ---- */
+import { merge as mergeTpl } from '../core/idtpl.js';
+export const listIdTemplates = () => allIdTemplates();
+export async function saveIdTemplate(t, file, onProgress = () => {}) {
+  const P = need(); if (!Array.isArray(P.idTemplates) || !P.idTemplates.length) P.idTemplates = allIdTemplates();
+  const nm = String(t.name || '').trim().slice(0, 30); if (!nm) throw fail('اكتب اسم القالب');
+  const rec = mergeTpl({ ...t, name: nm });
+  const col = x => /^#[0-9a-f]{6}$/i.test(x || '');
+  for (const k of ['c1', 'c2', 'panel', 'ink', 'head', 'accent']) if (!col(rec[k])) throw fail('لون غير صحيح');
+  for (const k of Object.keys(rec.els)) { const e = rec.els[k]; e.x = Math.max(.04, Math.min(.96, +e.x || .5)); e.y = Math.max(.04, Math.min(.96, +e.y || .5)); e.s = Math.max(.5, Math.min(1.6, +e.s || 1)); }
+  if (file) {
+    if (!/^image\/(png|jpe?g|webp)$/.test(file.type)) throw fail('الصورة لازم تكون PNG أو JPG أو WebP');
+    if (file.size > 3 * 1024 * 1024) throw fail('الصورة أكبر من 3 ميجا');
+    if (!Fl.available()) throw fail('الرفع غير متاح الآن (يلزم الاتصال)');
+    const r = await Fl.upload('idbg', file, onProgress, undefined, 'ads'); rec.bgImg = Fl.publicUrl('ads', r.path);
+  }
+  const i = P.idTemplates.findIndex(x => x.id === rec.id);
+  if (i >= 0) P.idTemplates[i] = rec; else { rec.id = uid(); P.idTemplates.push(rec); }
+  DB.commit(); return rec.id;
+}
+export function toggleIdTemplate(id) { const P = need(); if (!Array.isArray(P.idTemplates) || !P.idTemplates.length) P.idTemplates = allIdTemplates(); const t = P.idTemplates.find(x => x.id === id); if (!t) return; if (t.on !== false && P.idTemplates.filter(x => x.on !== false).length < 2) throw fail('لازم يفضل قالب واحد مفعّل على الأقل'); t.on = t.on === false; DB.commit(); }
+export function deleteIdTemplate(id) { const P = need(); if (!Array.isArray(P.idTemplates) || !P.idTemplates.length) P.idTemplates = allIdTemplates(); if (P.idTemplates.length < 2) throw fail('لازم يفضل قالب واحد على الأقل'); P.idTemplates = P.idTemplates.filter(x => x.id !== id); if (!P.idTemplates.some(x => x.on !== false)) P.idTemplates[0].on = true; DB.commit(); }

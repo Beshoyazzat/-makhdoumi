@@ -1,5 +1,6 @@
 // Platform-wide settings the developer controls: plans, locked cards, ads, contact numbers, messages.
 // Users only READ these (plus send messages to the developer). Writes live in the developer build only.
+import { DEFAULTS as DEFAULT_ID_TPL } from '../core/idtpl.js';
 import * as DB from './db.js';
 import * as Cloud from './cloud.js';
 import { fail, me } from './auth.js';
@@ -7,7 +8,7 @@ import { uid, clone } from '../core/util.js';
 
 export const plat = () => {
   const d = DB.get(); const P = (d.platform = d.platform || {});
-  for (const [k, v] of Object.entries({ plans: [], locks: [], maint: [], cardPrices: {}, payReqs: [], payInfo: { wallet: { on: true, number: '', name: '', companies: ['vodafone', 'orange', 'etisalat', 'we'] }, instapay: { on: true, handle: '', name: '' }, bank: { on: true, bank: '', account: '', name: '' } }, subs: [], ads: [], contacts: { whatsapp: '', phones: [], socials: [] }, threads: [], broadcasts: [], aiFree: 3, aiUsage: {}, adViews: {}, update: null, themes: [], backgrounds: [], sounds: { message: { tone: 'chime', url: '' }, reminder: { on: true, tone: 'bell', url: '', time: '08:00', text: 'النهاردة يوم الخدمة، ما تنساش تاخد الغياب' } }, maintWin: null, hiddenCards: [], visits: { from: '', to: '', times: ['10:00', '12:00', '14:00', '16:00'], offDays: [], bookings: [] }, site: { maint: false, msg: '' }, splash: { style: 'cine', logo: '', tagline: 'راعي الخدمة', verse: '«سَبِّحُوا الرَّبَّ، لأَنَّ التَّسْبِيحَ حَسَنٌ»' }, about: { title: '', text: '' } })) if (P[k] === undefined) P[k] = v;
+  for (const [k, v] of Object.entries({ plans: [], locks: [], maint: [], cardPrices: {}, payReqs: [], payInfo: { wallet: { on: true, number: '', name: '', companies: ['vodafone', 'orange', 'etisalat', 'we'] }, instapay: { on: true, handle: '', name: '' }, bank: { on: true, bank: '', account: '', name: '' } }, subs: [], ads: [], contacts: { whatsapp: '', phones: [], socials: [] }, threads: [], broadcasts: [], aiFree: 3, aiUsage: {}, adViews: {}, update: null, themes: [], backgrounds: [], idTemplates: null, sounds: { message: { tone: 'chime', url: '' }, reminder: { on: true, tone: 'bell', url: '', time: '08:00', text: 'النهاردة يوم الخدمة، ما تنساش تاخد الغياب' } }, maintWin: null, hiddenCards: [], visits: { from: '', to: '', times: ['10:00', '12:00', '14:00', '16:00'], offDays: [], bookings: [] }, site: { maint: false, msg: '' }, splash: { style: 'cine', logo: '', tagline: 'راعي الخدمة', verse: '«سَبِّحُوا الرَّبَّ، لأَنَّ التَّسْبِيحَ حَسَنٌ»' }, about: { title: '', text: '' } })) if (P[k] === undefined) P[k] = v;
   return P;
 };
 
@@ -16,6 +17,18 @@ export function activeSubs(sid) {
   const now = Date.now(), P = plat();
   return P.subs.filter(s => s.serviceId === sid && s.until > now).map(s => ({ ...clone(s), plan: clone(P.plans.find(p => p.id === s.planId) || null) })).filter(s => s.plan);
 }
+/* ---- real durations: a monthly plan ends on the same day-number next month (local midnight), days plans end after N x 24h ---- */
+export function addMonths(ts, n) { const d = new Date(ts), m = d.getMonth() + n, dim = new Date(d.getFullYear(), m + 1, 0).getDate(); return new Date(d.getFullYear(), m, Math.min(d.getDate(), dim)).getTime(); }
+export const planUntil = (plan, from) => (plan.months > 0 ? addMonths(from, plan.months) : from + (plan.days || 30) * 864e5);
+export const planLen = p => p.months > 0 ? (p.months === 1 ? 'شهر' : p.months === 2 ? 'شهرين' : p.months <= 10 ? p.months + ' شهور' : p.months + ' شهراً') : (p.days ? p.days + ' يوم' : '');
+export const daysLeft = until => Math.max(0, Math.ceil((until - Date.now()) / 864e5));
+/* every subscription of a service (including finished ones), newest end first, with its plan */
+export function allSubs(sid) { const P = plat(), now = Date.now(); return P.subs.filter(s => s.serviceId === sid).map(s => { const plan = P.plans.find(p => p.id === s.planId); return { ...clone(s), start: s.start || s.grantedAt, planName: (plan && plan.name) || s.planName || 'باقة', plan: plan ? clone(plan) : null, active: s.until > now, left: daysLeft(s.until) }; }).sort((a, b) => b.until - a.until); }
+/* a finished subscription that used to cover this card (so the paywall can say "renew") */
+export function expiredFor(key, sid) { if (activeSubs(sid).some(s => s.plan.all || s.plan.cards.includes(key))) return null; return allSubs(sid).find(s => !s.active && s.plan && (s.plan.all || s.plan.cards.includes(key))) || null; }
+/* closest ending active subscription, used for the "renew soon" reminder */
+export function endingSoon(sid, days = 3) { const a = allSubs(sid).filter(s => s.active && s.left <= days).sort((x, y) => x.until - y.until)[0]; return a || null; }
+export const lockSig = sid => plat().locks.filter(k => isLocked(k, sid)).sort().join(',');
 export const isLocked = (key, sid) => plat().locks.includes(key) && !activeSubs(sid).some(s => s.plan.all || s.plan.cards.includes(key));
 export const listPlans = () => clone(plat().plans);
 export const getContacts = () => { const c = clone(plat().contacts); c.socials = c.socials || []; return c; };
@@ -140,3 +153,7 @@ export function submitPayment({ plan, serviceId, serviceName, method, company, f
   const r = { id: uid(), userId: u.id, userName: u.name, userPhone: u.phone, serviceId, serviceName, planId: plan.id, planName: plan.name, price: plan.price, method, company: method === 'wallet' ? company : '', fromNumber: num, holder: hn, proof, status: 'pending', note: '', createdAt: Date.now(), decidedAt: 0 };
   P.payReqs.push(r); DB.commit(); return clone(r);
 }
+
+/* ---- ID card templates (developer-made; null = built-in defaults) ---- */
+export const allIdTemplates = () => { const l = plat().idTemplates; return clone(Array.isArray(l) && l.length ? l : DEFAULT_ID_TPL()); };
+export const idTemplates = () => allIdTemplates().filter(t => t.on !== false);

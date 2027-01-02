@@ -71,12 +71,26 @@ export function mountFx(host, b, { interactive = false, max = 60, fps = 30 } = {
 
 /* whole-app layer behind the screens (used for the chosen library background) */
 let appFx = null;
+/* decorative items placed by the developer (emoji or small images), positioned as fractions of the host */
+export function mountItems(host, items, { editable = false } = {}) {
+  host.querySelectorAll(':scope > .bgi').forEach(n => n.remove());
+  for (const it of (items || [])) {
+    const el = document.createElement('div'); el.className = 'bgi'; el.dataset.id = it.id;
+    el.style.cssText = `position:absolute;left:${(it.x * 100).toFixed(2)}%;top:${(it.y * 100).toFixed(2)}%;width:${(it.size * 100).toFixed(1)}%;transform:translate(-50%,-50%);pointer-events:${editable ? 'auto' : 'none'};${editable ? 'cursor:grab;touch-action:none;' : ''}line-height:1;text-align:center;user-select:none`;
+    if (it.kind === 'image') { const im = document.createElement('img'); im.src = it.src; im.alt = ''; im.draggable = false; im.style.cssText = 'width:100%;height:auto;display:block'; el.appendChild(im); }
+    else { el.textContent = it.src; el.style.fontSize = `${Math.max(12, it.size * (host.clientWidth || 390))}px`; el.style.width = 'auto'; }
+    host.appendChild(el);
+  }
+}
 export function setAppBackground(b) {
   if (appFx) { appFx.destroy(); appFx = null; }
   const old = document.getElementById('bgfx'); if (old) old.remove();
-  if (!b || !b.anim || b.anim === 'none') return;
+  const items = b && Array.isArray(b.items) ? b.items : [];
+  const hasFx = b && b.anim && b.anim !== 'none';
+  if (!hasFx && !items.length) return;
   const host = document.createElement('div'); host.id = 'bgfx'; host.setAttribute('aria-hidden', 'true'); document.body.appendChild(host);
-  appFx = mountFx(host, b, { max: 36, fps: 24 });
+  if (items.length) { mountItems(host, items); }
+  if (hasFx) appFx = mountFx(host, b, { max: 36, fps: 24 });
 }
 
 /* mini preview card: static look of a background */

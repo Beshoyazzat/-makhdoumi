@@ -154,7 +154,8 @@ function updateNotice() {
     const el = document.createElement('div'); el.className = 'upd'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'تحديث');
     el.innerHTML = `<div class="upd-box"><span class="upd-ic">${icon('download', 30)}</span><small class="upd-tag">تحديث ${esc(u.version)}</small><h2>${esc(u.title || 'تحديث جديد')}</h2>${(u.notes || []).length ? `<ul>${u.notes.map(n => `<li>${icon('check', 14)}<span>${esc(n)}</span></li>`).join('')}</ul>` : ''}<button class="btn green block" data-up>تحديث</button></div>`;
     document.body.appendChild(el);
-    el.querySelector('[data-up]').onclick = () => { Pl.ackUpdate(); el.remove(); location.reload(); };
+    Pl.ackUpdate();   // counted as seen the moment it appears: it never comes back for this version
+    el.querySelector('[data-up]').onclick = () => { el.remove(); location.reload(); };
   } catch { /* ignore */ }
 }
 window.addEventListener('hashchange', () => { setTimeout(updateNotice, 300); setTimeout(promoNotice, 700); setTimeout(onboard, 1500); setTimeout(applyThemes, 150); });
@@ -227,6 +228,26 @@ function checkReminder() {
 }
 setInterval(() => { if (!document.hidden) { checkSounds(); checkReminder(); } }, 30000);
 setTimeout(() => { checkSounds(); checkReminder(); }, 4000);
+
+/* ---- subscriptions: lock the moment a plan ends, remind before it ends ---- */
+let _lockSig = null;
+function checkSubs() {
+  try {
+    const u = Auth.validate().user, sv = u && Svc.currentService(); if (!u || !sv || document.documentElement.classList.contains('devmode')) return;
+    const sig = Pl.lockSig(sv.id);
+    if (_lockSig !== null && sig !== _lockSig) {
+      const now = sig.split(',').filter(Boolean).length, was = _lockSig.split(',').filter(Boolean).length;
+      if (now > was) toast('انتهى اشتراكك، محتاج تجدّد لإعادة فتح الكروت', 'warn');
+      else if (now < was) toast('تم تفعيل اشتراكك، الكروت مفتوحة الآن', 'ok');
+      _lockSig = sig; render();
+    }
+    _lockSig = sig;
+    const e = Pl.endingSoon(sv.id, 3);
+    if (e) { const k = 'subrem.' + sv.id + '.' + e.id + '.' + new Date().toDateString(); if (!localPref.get(k, '')) { localPref.set(k, '1'); toast(e.left <= 0 ? 'اشتراكك ينتهي اليوم، جدّد لتستمر الكروت مفتوحة' : 'اشتراكك ينتهي بعد ' + e.left + ' يوم، جدّد قبل الانتهاء', 'warn'); } }
+  } catch { /* ignore */ }
+}
+setInterval(() => { if (!document.hidden) checkSubs(); }, 20000);
+setTimeout(checkSubs, 3500);
 
 /* ---- boot ---- */
 (async function boot() {

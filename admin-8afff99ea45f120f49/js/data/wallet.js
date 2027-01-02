@@ -18,4 +18,4 @@ export const open = (sid, pass) => call('wallet_open', { sid, pass });
 export const tx = (sid, pass, kind, amount, person, note) => call('wallet_tx', { sid, pass, p_kind: kind, p_amount: amount, p_person: person, p_note: note });
 export const setPassword = (sid, oldPass, newPass) => call('wallet_set_password', { sid, old_pass: oldPass || null, new_pass: newPass });
 export const perms = sid => call('wallet_perms_list', { sid });
-export const setPerm = (sid, uid, view, txp) => call('wallet_set_perm', { sid, uid, p_view: view, p_tx: txp });
+export const setPerm = (sid, uid, view, txp, dep = false) => call('wallet_set_perm', { sid, uid, p_view: view, p_tx: txp, p_dep: dep });
